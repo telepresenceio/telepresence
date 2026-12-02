@@ -42,7 +42,7 @@ items:
           reviews as the traffic-manager.
         docs: reference/rbac
   - version: 2.34.1
-    date: (TBD)
+    date: 2026-12-01
     notes:
       - type: change
         title: The container images include the latest Alpine package updates
