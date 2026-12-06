@@ -91,7 +91,7 @@ func TestAllowed_CreateSentWithoutName(t *testing.T) {
 }
 
 func TestInstallSetSweep_NoDuplicates(t *testing.T) {
-	set, err := buildInstallSet(context.Background(), "ambassador", nil, VerbsInstall)
+	set, err := BuildInstallSet(context.Background(), "ambassador", nil, VerbsInstall)
 	require.NoError(t, err)
 	client, sent := recordingClient(func(*auth.ResourceAttributes) bool { return false })
 	denied, err := set.Sweep(context.Background(), client)

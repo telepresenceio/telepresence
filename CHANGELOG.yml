@@ -41,6 +41,14 @@ items:
           status when something is missing. The client check runs the same
           reviews as the traffic-manager.
         docs: reference/rbac
+      - type: bugfix
+        title: Setup checks Helm install and upgrade permissions
+        body: >-
+          <code>telepresence setup</code> now checks the same permissions as
+          <code>telepresence rbac verify install --verbs lifecycle</code> for
+          the same chart values. Setup reports missing permissions for operations
+          such as reading release Secrets and updating chart resources.
+        docs: reference/setup
   - version: 2.34.1
     date: 2026-12-01
     notes:

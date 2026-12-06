@@ -10,11 +10,9 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/rbacgen"
 )
 
-// probeRBAC is P1: it renders the embedded chart with the candidate values and
-// checks "create" access on every rendered object plus the install-time extras.
-// When the cluster-wide render is not fully permitted, it re-renders scoped to
-// the manager namespace and checks that instead.
-func (p *Prober) probeRBAC(ctx context.Context, nsExists bool) PrivilegeFacts {
+// probeRBAC checks the lifecycle install set for the candidate values and,
+// when cluster-wide access is not confirmed, for a manager-namespace install.
+func (p *Prober) probeRBAC(ctx context.Context) PrivilegeFacts {
 	facts := PrivilegeFacts{}
 
 	facts.X509KubeSystem = p.singleAccessCheck(ctx, &auth.ResourceAttributes{
@@ -32,7 +30,7 @@ func (p *Prober) probeRBAC(ctx context.Context, nsExists bool) PrivilegeFacts {
 		Namespace: p.ManagerNamespace,
 	})
 
-	clusterWide, missing, attrs := p.evaluateChartAccess(ctx, nsExists, p.candidateValues())
+	clusterWide, missing, attrs := p.evaluateChartAccess(ctx, p.candidateValues())
 	facts.ClusterWide = clusterWide
 	facts.Missing = missing
 	facts.MissingAttributes = attrs
@@ -44,29 +42,25 @@ func (p *Prober) probeRBAC(ctx context.Context, nsExists bool) PrivilegeFacts {
 
 	nsValues := p.candidateValues().DeepCopy()
 	nsValues.Namespaces = []string{p.ManagerNamespace}
-	namespaced, missingNs, nsAttrs := p.evaluateChartAccess(ctx, nsExists, nsValues)
+	namespaced, missingNs, nsAttrs := p.evaluateChartAccess(ctx, nsValues)
 	facts.Namespaced = namespaced
 	facts.MissingNamespaced = missingNs
 	facts.MissingNamespacedAttributes = nsAttrs
 	return facts
 }
 
-// evaluateChartAccess renders the chart with values, builds the resulting
-// ResourceAttributes set plus the install-time extras, and issues a
-// SelfSubjectAccessReview for each. The formatted denial strings and the
-// structured DeniedAttribute list both derive from the same sorted sweep
-// result, so they never drift apart.
-func (p *Prober) evaluateChartAccess(ctx context.Context, nsExists bool, values *helm.Values) (Finding, []string, []rbacgen.DeniedAttribute) {
-	render, err := rbacgen.RenderChart(ctx, p.ManagerNamespace, values)
+// evaluateChartAccess sweeps the lifecycle install set for values. The formatted
+// and structured denials come from the same sorted result, one-to-one.
+func (p *Prober) evaluateChartAccess(ctx context.Context, values *helm.Values) (Finding, []string, []rbacgen.DeniedAttribute) {
+	// setup installs and upgrades, so it needs the lifecycle set.
+	set, err := rbacgen.BuildInstallSet(ctx, p.ManagerNamespace, values, rbacgen.VerbsLifecycle)
 	if err != nil {
 		return Finding{Verdict: VerdictUnknown, Evidence: []string{err.Error()}}, nil, nil
 	}
 
-	// setup upgrades as well as installs, so the hook objects are checked too.
-	ras := rbacgen.InstallAttributes(render.All(), p.ManagerNamespace, nsExists, values)
-	denied, sweepErr := rbacgen.Sweep(ctx, p.KubeClient, ras)
-	if sweepErr != nil {
-		return Finding{Verdict: VerdictUnknown, Evidence: []string{sweepErr.Error()}}, nil, nil
+	denied, err := set.Sweep(ctx, p.KubeClient)
+	if err != nil {
+		return Finding{Verdict: VerdictUnknown, Evidence: []string{err.Error()}}, nil, nil
 	}
 	if len(denied) == 0 {
 		return Finding{Verdict: VerdictYes}, nil, nil
