@@ -75,7 +75,7 @@ func GenerateInstall(ctx context.Context, rq *InstallRequest) (*InstallOutput, e
 		return nil, err
 	}
 
-	set, err := buildInstallSet(ctx, rq.ManagerNamespace, values, rq.Verbs)
+	set, err := BuildInstallSet(ctx, rq.ManagerNamespace, values, rq.Verbs)
 	if err != nil {
 		return nil, err
 	}
@@ -100,9 +100,9 @@ func GenerateInstall(ctx context.Context, rq *InstallRequest) (*InstallOutput, e
 	return out, nil
 }
 
-// buildInstallSet renders the chart for values, which overlay the chart
+// BuildInstallSet renders the chart for values, which overlay the chart
 // defaults, and returns the install set for verbs.
-func buildInstallSet(ctx context.Context, managerNamespace string, values *helm.Values, verbs Verbs) (*InstallSet, error) {
+func BuildInstallSet(ctx context.Context, managerNamespace string, values *helm.Values, verbs Verbs) (*InstallSet, error) {
 	if values == nil {
 		values = &helm.Values{}
 	}
