@@ -51,7 +51,7 @@ func (s *MgrapiReviewBudget) Test_KnownTokenServedDuringUnknownTokenFlood() {
 	s.Require().NoError(err)
 	defer closeFn()
 
-	arrive := func(ctx context.Context, name, tok string) (*manager.SessionInfo, error) {
+	arrive := func(ctx context.Context, name, tok string) error {
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		tokCtx := metadata.AppendToOutgoingContext(cctx, "authorization", "Bearer "+tok)
@@ -65,11 +65,11 @@ func (s *MgrapiReviewBudget) Test_KnownTokenServedDuringUnknownTokenFlood() {
 		if err == nil {
 			_, _ = mc.Depart(tokCtx, si)
 		}
-		return si, err
+		return err
 	}
 
 	known := kubectlCreateToken(t, ctx, r, managers.TestServiceAccount)
-	_, err = arrive(ctx, "mgrapi-known", known)
+	err = arrive(ctx, "mgrapi-known", known)
 	s.Require().NoError(err, "the known caller must be admitted before the flood")
 
 	fctx, stop := context.WithTimeout(ctx, floodFor)
@@ -108,7 +108,7 @@ func (s *MgrapiReviewBudget) Test_KnownTokenServedDuringUnknownTokenFlood() {
 		go func() {
 			defer wg.Done()
 			for range ticks {
-				_, err := arrive(fctx, "mgrapi-unknown", uuid.NewString())
+				err := arrive(fctx, "mgrapi-unknown", uuid.NewString())
 				if fctx.Err() != nil {
 					return
 				}
@@ -128,7 +128,7 @@ func (s *MgrapiReviewBudget) Test_KnownTokenServedDuringUnknownTokenFlood() {
 			case <-fctx.Done():
 				return
 			case <-ticker.C:
-				_, err := arrive(fctx, "mgrapi-known", known)
+				err := arrive(fctx, "mgrapi-known", known)
 				if fctx.Err() != nil {
 					return
 				}
