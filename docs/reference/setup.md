@@ -32,7 +32,7 @@ runs a set of read-only probes before asking anything:
 
 | Probe | What it determines |
 |-------|---------------------|
-| Install privileges | Whether the current identity can create everything the chart needs, via `SelfSubjectAccessReview` against the rendered chart objects. When cluster-scoped objects (ClusterRole, MutatingWebhookConfiguration) are denied but namespaced ones are not, it re-checks a namespace-scoped install. |
+| Install privileges | For the candidate chart values, setup checks the same permissions as `telepresence rbac verify install --verbs lifecycle`, covering what Helm needs to install or upgrade the traffic-manager. If setup cannot confirm cluster-wide access, it repeats the check with the manager namespace as the only managed namespace. |
 | QUIC viability | Whether the cluster can expose a working QUIC endpoint, and which Service type to use: `LoadBalancer` when the cluster shows working LB provisioning, `NodePort` when a cluster-wide install has no LB signal, or "unavailable" for a namespaced install with neither. |
 | Node-agent viability | Whether nodes are Linux, whether the container runtime is one the agent supports, whether the cluster is GKE Autopilot (unsupported), and a server-side dry-run admission canary that exercises Pod Security admission and any policy engine (Kyverno, Gatekeeper, ...) directly. |
 | Webhook viability | Whether the mutating webhook can be created, and whether the cluster has the known API-server-cannot-reach-Services problem some CNIs exhibit. |

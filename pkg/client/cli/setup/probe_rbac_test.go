@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 
@@ -15,12 +16,65 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/k8sapi"
 )
 
+// TestProbeRBAC_MatchesVerifyInstall proves that setup and rbac verify install
+// report the same denials for the same identity and values. The cluster suites
+// run each command separately and can't hold both to one set of denials.
+func TestProbeRBAC_MatchesVerifyInstall(t *testing.T) {
+	tests := []struct {
+		name string
+		deny func(*auth.ResourceAttributes) bool
+	}{
+		{name: "allow all", deny: func(*auth.ResourceAttributes) bool { return false }},
+		{name: "deny create clusterroles", deny: func(ra *auth.ResourceAttributes) bool {
+			return ra.Verb == "create" && ra.Resource == "clusterroles"
+		}},
+		{name: "deny get", deny: func(ra *auth.ResourceAttributes) bool { return ra.Verb == "get" }},
+		{name: "deny delete secrets", deny: func(ra *auth.ResourceAttributes) bool {
+			return ra.Verb == "delete" && ra.Resource == "secrets"
+		}},
+		{name: "deny list namespaces", deny: func(ra *auth.ResourceAttributes) bool {
+			return ra.Verb == "list" && ra.Resource == "namespaces"
+		}},
+		{name: "deny patch", deny: func(ra *auth.ResourceAttributes) bool { return ra.Verb == "patch" }},
+		{name: "deny all", deny: func(*auth.ResourceAttributes) bool { return true }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			client := fake.NewClientset()
+			k8sapi.InstallFakeSelfSubjectAccessReviews(client, func(ra *auth.ResourceAttributes) bool {
+				return !tc.deny(ra)
+			})
+			p := &Prober{
+				KubeClient:       client,
+				ManagerNamespace: "ambassador",
+				CandidateValues:  DefaultCandidateValues(),
+			}
+			facts := p.probeRBAC(ctx)
+			verdict, err := rbacgen.VerifyInstall(ctx, &rbacgen.VerifyInstallRequest{
+				ManagerNamespace: p.ManagerNamespace,
+				Values:           p.CandidateValues,
+				Verbs:            rbacgen.VerbsLifecycle,
+				Client:           client,
+			})
+			require.NoError(t, err)
+			assert.True(t, slices.Equal(verdict.Missing, facts.MissingAttributes),
+				"verify missing %v, setup missing %v", verdict.Missing, facts.MissingAttributes)
+			want := VerdictNo
+			if verdict.OK() {
+				want = VerdictYes
+			}
+			assert.Equal(t, want, facts.ClusterWide.Verdict)
+		})
+	}
+}
+
 func TestProbeRBAC_AllowAll(t *testing.T) {
 	client := fake.NewClientset()
 	k8sapi.InstallFakeSelfSubjectAccessReviews(client, func(*auth.ResourceAttributes) bool { return true })
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	assert.Equal(t, VerdictYes, facts.ClusterWide.Verdict)
 	assert.Empty(t, facts.Missing)
@@ -39,7 +93,7 @@ func TestProbeRBAC_ClusterRolesDenied(t *testing.T) {
 	})
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	require.Equal(t, VerdictNo, facts.ClusterWide.Verdict)
 	require.NotEmpty(t, facts.Missing)
@@ -89,7 +143,7 @@ func TestProbeRBAC_NamedCreateGrant(t *testing.T) {
 	})
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	assert.Empty(t, namedCreates)
 	require.Equal(t, VerdictNo, facts.ClusterWide.Verdict)
@@ -107,7 +161,7 @@ func TestProbeRBAC_NamespacedAttributes(t *testing.T) {
 	k8sapi.InstallFakeSelfSubjectAccessReviews(client, func(*auth.ResourceAttributes) bool { return false })
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	require.Equal(t, VerdictNo, facts.ClusterWide.Verdict)
 	require.NotEmpty(t, facts.MissingAttributes)
@@ -125,7 +179,7 @@ func TestProbeRBAC_X509KubeSystemAllowed(t *testing.T) {
 	k8sapi.InstallFakeSelfSubjectAccessReviews(client, func(*auth.ResourceAttributes) bool { return true })
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	assert.Equal(t, VerdictYes, facts.X509KubeSystem.Verdict)
 }
@@ -140,7 +194,7 @@ func TestProbeRBAC_X509KubeSystemDenied(t *testing.T) {
 	})
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	require.Equal(t, VerdictNo, facts.X509KubeSystem.Verdict)
 	assert.NotEmpty(t, facts.X509KubeSystem.Evidence)
@@ -151,7 +205,7 @@ func TestProbeRBAC_CertManagerCertificateAllowed(t *testing.T) {
 	k8sapi.InstallFakeSelfSubjectAccessReviews(client, func(*auth.ResourceAttributes) bool { return true })
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	assert.Equal(t, VerdictYes, facts.CertManagerCertificate.Verdict)
 }
@@ -166,7 +220,7 @@ func TestProbeRBAC_CertManagerCertificateDenied(t *testing.T) {
 	})
 
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	require.Equal(t, VerdictNo, facts.CertManagerCertificate.Verdict)
 	assert.NotEmpty(t, facts.CertManagerCertificate.Evidence)
@@ -197,7 +251,7 @@ func TestProbeRBAC_ReviewCallError(t *testing.T) {
 	// No InstallFakeSelfSubjectAccessReviews: the fake clientset has no reactor
 	// registered for SelfSubjectAccessReview, so every review call errors.
 	p := &Prober{KubeClient: client, ManagerNamespace: "ambassador"}
-	facts := p.probeRBAC(context.Background(), true)
+	facts := p.probeRBAC(context.Background())
 
 	assert.Equal(t, VerdictUnknown, facts.ClusterWide.Verdict)
 	assert.NotEmpty(t, facts.ClusterWide.Evidence)

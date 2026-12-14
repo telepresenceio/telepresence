@@ -227,11 +227,13 @@ build-deps: pkg/client/cli/docker/compose/dc-cli.json
 
 ifeq ($(GOHOSTOS),windows)
 WINTUN_VERSION=0.14.1
+WINDOWS_TAR=$(subst \,/,$(or $(SystemRoot),$(SYSTEMROOT),C:/Windows))/System32/tar.exe
 $(BUILDDIR)/wintun-$(WINTUN_VERSION)/wintun/bin/$(GOARCH)/wintun.dll:
 	mkdir -p $(BUILDDIR)
 	curl --fail -L https://www.wintun.net/builds/wintun-$(WINTUN_VERSION).zip -o $(BUILDDIR)/wintun-$(WINTUN_VERSION).zip
 	rm -rf  $(BUILDDIR)/wintun-$(WINTUN_VERSION)
-	unzip $(BUILDDIR)/wintun-$(WINTUN_VERSION).zip -d $(BUILDDIR)/wintun-$(WINTUN_VERSION)
+	mkdir -p $(BUILDDIR)/wintun-$(WINTUN_VERSION)
+	"$(WINDOWS_TAR)" -xf $(BUILDDIR)/wintun-$(WINTUN_VERSION).zip -C $(BUILDDIR)/wintun-$(WINTUN_VERSION)
 $(BINDIR)/wintun.dll: $(BUILDDIR)/wintun-$(WINTUN_VERSION)/wintun/bin/$(GOARCH)/wintun.dll
 	mkdir -p $(@D)
 	cp $< $@

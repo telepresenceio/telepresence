@@ -40,7 +40,7 @@ func (v *InstallVerdict) OK() bool {
 // VerifyInstall runs the sweep of `rbac generate install` and returns what
 // the checked identity lacks.
 func VerifyInstall(ctx context.Context, rq *VerifyInstallRequest) (*InstallVerdict, error) {
-	set, err := buildInstallSet(ctx, rq.ManagerNamespace, rq.Values, rq.Verbs)
+	set, err := BuildInstallSet(ctx, rq.ManagerNamespace, rq.Values, rq.Verbs)
 	if err != nil {
 		return nil, err
 	}

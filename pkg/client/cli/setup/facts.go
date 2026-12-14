@@ -66,7 +66,7 @@ type ClusterFacts struct {
 }
 
 type PrivilegeFacts struct {
-	ClusterWide Finding `json:"clusterWide"` // can create every object of a cluster-wide chart render
+	ClusterWide Finding `json:"clusterWide"` // has lifecycle install privileges for the cluster-wide candidate
 	Namespaced  Finding `json:"namespaced"`  // same for a namespace-scoped render (only evaluated when ClusterWide is not yes)
 	// Missing itemizes the denials for the cluster-wide render, e.g.
 	// `create clusterroles.rbac.authorization.k8s.io`.
@@ -294,7 +294,7 @@ func (p *Prober) GatherFacts(ctx context.Context) (*ClusterFacts, error) {
 		ClientAuth:       p.ClientAuth,
 	}
 	p.progress("Probing install privileges")
-	facts.Privileges = p.probeRBAC(ctx, nsExists)
+	facts.Privileges = p.probeRBAC(ctx)
 	pv, ps, pe := privilegesSummary(&facts.Privileges)
 	p.outcome("Probing install privileges", pv, ps, pe)
 

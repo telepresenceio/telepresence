@@ -89,20 +89,6 @@ func VerbAttributes(verb string, objs []*unstructured.Unstructured, managerNames
 	return ras
 }
 
-// InstallAttributes returns the deduplicated attributes for creating objs,
-// plus the install-time needs that no rendered object implies: namespace
-// creation, the Helm storage driver's secrets, and the privileged PSS label
-// patch that node-agent mode requires.
-func InstallAttributes(objs []*unstructured.Unstructured, managerNamespace string, nsExists bool, values *helm.Values) []*auth.ResourceAttributes {
-	ras := CreateAttributes(objs, managerNamespace)
-	if !nsExists {
-		ras = append(ras, createNamespaceAttribute())
-	}
-	ras = append(ras, &auth.ResourceAttributes{Verb: "create", Resource: "secrets", Namespace: managerNamespace})
-	ras = append(ras, nodeAgentAttributes(managerNamespace, values)...)
-	return DedupeAttributes(ras)
-}
-
 func createNamespaceAttribute() *auth.ResourceAttributes {
 	return &auth.ResourceAttributes{Verb: "create", Resource: "namespaces"}
 }

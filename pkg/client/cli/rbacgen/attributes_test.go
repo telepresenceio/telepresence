@@ -7,8 +7,6 @@ import (
 
 	auth "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-
-	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/helm"
 )
 
 func object(apiVersion, kind, name, namespace string) *unstructured.Unstructured {
@@ -33,18 +31,6 @@ func TestCreateAttributes(t *testing.T) {
 		{Verb: "create", Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles", Name: "cr"},
 		{Verb: "create", Group: "cert-manager.io", Version: "v1", Resource: "clusterissuers", Name: "ci"},
 	}, ras)
-}
-
-func TestInstallAttributes_Extras(t *testing.T) {
-	ras := InstallAttributes(nil, "ambassador", false, &helm.Values{NodeAgent: helm.NodeAgent{Enabled: new(true)}})
-	assert.ElementsMatch(t, []*auth.ResourceAttributes{
-		{Verb: "create", Resource: "namespaces"},
-		{Verb: "create", Resource: "secrets", Namespace: "ambassador"},
-		{Verb: "patch", Resource: "namespaces", Name: "ambassador"},
-	}, ras)
-
-	ras = InstallAttributes(nil, "ambassador", true, &helm.Values{})
-	assert.Equal(t, []*auth.ResourceAttributes{{Verb: "create", Resource: "secrets", Namespace: "ambassador"}}, ras)
 }
 
 func TestFormatAttributes(t *testing.T) {

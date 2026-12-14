@@ -37,9 +37,10 @@ walk-through is in
 Installing the traffic-manager means creating its StatefulSet, Service,
 webhook configuration, and the RBAC objects on this page — including a
 ClusterRole and ClusterRoleBinding in a cluster-wide installation. This is
-typically done by a cluster administrator. `telepresence setup` probes
-whether the current identity can create everything the chart needs and
-itemizes anything missing; see
+typically done by a cluster administrator. `telepresence setup` checks the
+current identity against the same install permissions as
+`telepresence rbac verify install --verbs lifecycle` for its candidate chart
+values and lists any missing permissions. See
 [Guided cluster setup](setup.md).
 To give an identity exactly what an install needs, or to check that it
 has it, see [Generating RBAC](#generating-rbac).

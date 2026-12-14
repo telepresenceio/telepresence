@@ -8,6 +8,12 @@
 <code>telepresence rbac generate install</code> prints the RBAC that <code>telepresence helm install</code> needs and the current identity lacks, and <code>telepresence rbac generate client</code> prints the client roles for the installed configuration, both for a cluster admin to review and apply. <code>telepresence rbac verify install</code> and <code>telepresence rbac verify client</code> check an identity, also another one with <code>--as</code>, and exit with a non-zero status when something is missing. The client check runs the same reviews as the traffic-manager.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[Setup checks Helm install and upgrade permissions](reference/setup)</div></div>
+<div style="margin-left: 15px">
+
+<code>telepresence setup</code> now checks the same permissions as <code>telepresence rbac verify install --verbs lifecycle</code> for the same chart values. Setup reports missing permissions for operations such as reading release Secrets and updating chart resources.
+</div>
+
 ## Version 2.34.1 <span style="font-size: 16px;">(December  1)</span>
 ## <div style="display:flex;"><img src="images/change.png" alt="change" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">The container images include the latest Alpine package updates</div></div>
 <div style="margin-left: 15px">
