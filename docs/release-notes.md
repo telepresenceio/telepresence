@@ -14,6 +14,18 @@
 <code>telepresence setup</code> now checks the same permissions as <code>telepresence rbac verify install --verbs lifecycle</code> for the same chart values. Setup reports missing permissions for operations such as reading release Secrets and updating chart resources.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[Workloads are found in namespaces added after another was deleted](https://github.com/telepresenceio/telepresence/issues/4427)</div></div>
+<div style="margin-left: 15px">
+
+A traffic-manager with a <code>namespaceSelector</code> stopped watching workloads in new namespaces once a namespace that was added after the manager started had been deleted. <code>telepresence list</code> was then empty and <code>telepresence intercept</code> failed in those namespaces until the manager was restarted. The same happened when the number of managed namespaces rose above <code>maxNamespaceSpecificWatchers</code> and then fell below it again. Namespaces can now come and go without a restart.
+</div>
+
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">Namespace changes no longer risk crashing the traffic-manager</div></div>
+<div style="margin-left: 15px">
+
+The traffic-manager could crash when a client connected or disconnected at the same moment as the set of managed namespaces changed.
+</div>
+
 ## Version 2.34.1 <span style="font-size: 16px;">(December  1)</span>
 ## <div style="display:flex;"><img src="images/change.png" alt="change" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">The container images include the latest Alpine package updates</div></div>
 <div style="margin-left: 15px">
