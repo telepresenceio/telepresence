@@ -13,7 +13,8 @@ WIXARCH          := $(if $(filter arm64,$(ARCH)),arm64,x64)
 WIX              := wix
 GO               := go
 CURL             := curl
-UNZIP            := unzip
+# The tar.exe that ships with Windows reads zip archives.
+WINDOWS_TAR      := $(subst \,/,$(or $(SystemRoot),$(SYSTEMROOT),C:/Windows))/System32/tar.exe
 SEVENZ           := 7z      # install: sudo apt install p7zip-full
 
 WINTUN_VERSION   := 0.14.1
@@ -77,7 +78,7 @@ $(BINDIR)/wintun.dll: FORCE | $(BINDIR) $(ZIPDIR)
 		http_code=$$($(CURL) -L --fail -z "$@" -R -o "$(WT_ZIP)" --write-out '%{http_code}' "$(WT_URL)"); \
 		if [ "$$http_code" = "200" ]; then \
 			echo "Downloaded updated wintun $(WINTUN_VERSION). Extracting $@..."; \
-			$(UNZIP) -op "$(WT_ZIP)" "$(WT_FILE)" > "$@" && touch -r "$(WT_ZIP)" "$@"; \
+			"$(WINDOWS_TAR)" -xf "$(WT_ZIP)" -C "$(@D)" --strip-components 3 "$(WT_FILE)" && touch -r "$(WT_ZIP)" "$@"; \
 		elif [ "$$http_code" = "304" ]; then \
 			echo "$@ already up to date (not modified)"; \
 		else \
@@ -91,7 +92,7 @@ $(BINDIR)/wintun.dll: FORCE | $(BINDIR) $(ZIPDIR)
 			rm -f "$@"; exit 1; \
 		}; \
 		echo "Extracting $@..."; \
-		$(UNZIP) -op "$(WT_ZIP)" "$(WT_FILE)" > "$@" && touch -r "$(WT_ZIP)" "$@"; \
+		"$(WINDOWS_TAR)" -xf "$(WT_ZIP)" -C "$(@D)" --strip-components 3 "$(WT_FILE)" && touch -r "$(WT_ZIP)" "$@"; \
 	fi
 
 # Telepresence binary
@@ -109,7 +110,7 @@ $(BINDIR)/$(EXE): FORCE | $(BINDIR) $(ZIPDIR)
 		http_code=$$($(CURL) -L --fail -z "$@" -R -o "$(TP_ZIP)" --write-out '%{http_code}' "$(TP_URL)"); \
 		if [ "$$http_code" = "200" ]; then \
 			echo "Downloaded updated telepresence v$(VERSION). Extracting $@..."; \
-			$(UNZIP) -o "$(TP_ZIP)" $(EXE) -d $(dir $@); \
+			"$(WINDOWS_TAR)" -xf "$(TP_ZIP)" -C "$(@D)" $(EXE); \
 			touch -r "$(TP_ZIP)" "$@"; \
 		elif [ "$$http_code" = "304" ]; then \
 			echo "$@ already up to date (not modified)"; \
@@ -123,7 +124,7 @@ $(BINDIR)/$(EXE): FORCE | $(BINDIR) $(ZIPDIR)
 			rm -f "$@"; exit 1; \
 		}; \
 		echo "Extracting $@..."; \
-		$(UNZIP) -o "$(TP_ZIP)" $(EXE) -d $(dir $@); \
+		"$(WINDOWS_TAR)" -xf "$(TP_ZIP)" -C "$(@D)" $(EXE); \
 		touch -r "$(TP_ZIP)" "$@"; \
 	fi
 

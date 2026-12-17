@@ -26,6 +26,9 @@ WINTUN_VERSION=0.14.1
 # SHA2-256 Checksum for wintun-0.14.1.zip
 WINTUN_CHECKSUM=07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
 BINDIR="${BINDIR:-./build-output/bin}"
+# The tar.exe that ships with Windows reads zip archives.
+WINDOWS_TAR="${SYSTEMROOT:-C:/Windows}"
+WINDOWS_TAR="${WINDOWS_TAR//\\//}/System32/tar.exe"
 
 rm -f "${BINDIR}/telepresence.zip"
 rm -f "${BINDIR}/telepresence-setup.exe"
@@ -47,7 +50,7 @@ curl -L -o "${ZIPDIR}/sshfs-win.msi" "https://github.com/billziss-gh/sshfs-win/r
 # Download wintun
 curl -L -o "${BINDIR}/wintun.zip" "https://www.wintun.net/builds/wintun-${WINTUN_VERSION}.zip"
 echo "${WINTUN_CHECKSUM}  ${BINDIR}/wintun.zip" | sha256sum -c -
-unzip -p -C "${BINDIR}/wintun.zip" "wintun/bin/${GOARCH}/wintun.dll" > "${ZIPDIR}/wintun.dll"
+"${WINDOWS_TAR}" -xf "${BINDIR}/wintun.zip" -C "${ZIPDIR}" --strip-components 3 "wintun/bin/${GOARCH}/wintun.dll"
 
 cp "${BINDIR}/telepresence.exe" "${ZIPDIR}/telepresence.exe"
 
