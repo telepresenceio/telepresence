@@ -405,7 +405,11 @@ func NewWatcher() Map {
 
 func (c *configWatcher) startInformers(ctx context.Context, ns string) (iwc *informersWithCancel, err error) {
 	defer c.running.Store(true)
-	ctx, cancel := context.WithCancel(ctx)
+	cancel := context.CancelFunc(func() {})
+	if ns != "" {
+		// The cluster-wide informers are shared and can't be restarted, so they run until ctx is done.
+		ctx, cancel = context.WithCancel(ctx)
+	}
 	defer func() {
 		if err != nil {
 			cancel()

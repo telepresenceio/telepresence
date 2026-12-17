@@ -20,6 +20,18 @@ import { Note, Title, Body } from '@site/src/components/ReleaseNotes'
 <code>telepresence setup</code> now checks the same permissions as <code>telepresence rbac verify install --verbs lifecycle</code> for the same chart values. Setup reports missing permissions for operations such as reading release Secrets and updating chart resources.
   </Body>
 </Note>
+<Note>
+	<Title type="bugfix" docs="https://github.com/telepresenceio/telepresence/issues/4427">Workloads are found in namespaces added after another was deleted</Title>
+	<Body>
+A traffic-manager with a <code>namespaceSelector</code> stopped watching workloads in new namespaces once a namespace that was added after the manager started had been deleted. <code>telepresence list</code> was then empty and <code>telepresence intercept</code> failed in those namespaces until the manager was restarted. The same happened when the number of managed namespaces rose above <code>maxNamespaceSpecificWatchers</code> and then fell below it again. Namespaces can now come and go without a restart.
+  </Body>
+</Note>
+<Note>
+	<Title type="bugfix">Namespace changes no longer risk crashing the traffic-manager</Title>
+	<Body>
+The traffic-manager could crash when a client connected or disconnected at the same moment as the set of managed namespaces changed.
+  </Body>
+</Note>
 ## Version 2.34.1 <span style={{fontSize:'16px'}}>(December  1)</span>
 <Note>
 	<Title type="change">The container images include the latest Alpine package updates</Title>

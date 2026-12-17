@@ -37,14 +37,13 @@ type namesspacesHandle struct {
 
 func (h *namesspacesHandle) set(namespaces []string) {
 	sort.Strings(namespaces)
-	var ips map[uuid.UUID]chan<- struct{}
 	h.Lock()
-	if !slices.Equal(namespaces, h.namespaces) || (namespaces == nil) != (h.namespaces == nil) {
-		h.namespaces = namespaces
-		ips = h.interestedParties
+	defer h.Unlock()
+	if slices.Equal(namespaces, h.namespaces) && (namespaces == nil) == (h.namespaces == nil) {
+		return
 	}
-	h.Unlock()
-	for _, ip := range ips {
+	h.namespaces = namespaces
+	for _, ip := range h.interestedParties {
 		// Send the notification but don't wait around for anyone to read it
 		select {
 		case ip <- struct{}{}:
@@ -128,11 +127,11 @@ func (h *namesspacesHandle) newWatcher(ctx context.Context) error {
 func (h *namesspacesHandle) addSubscriber() (uuid.UUID, <-chan struct{}) {
 	id := uuid.New()
 	ch := make(chan struct{}, 1)
+	// Send an initial notification. The buffer is empty, so this doesn't block.
+	ch <- struct{}{}
 	h.Lock()
 	h.interestedParties[id] = ch
 	h.Unlock()
-	// Send an initial notification
-	ch <- struct{}{}
 	return id, ch
 }
 
@@ -320,6 +319,12 @@ func GetOrGlobal(ctx context.Context) (nss []string) {
 		}
 	}
 	return nss
+}
+
+// IsGlobal returns true if GetOrGlobal denotes a cluster-wide lister or watcher.
+func IsGlobal(ctx context.Context) bool {
+	nss := GetOrGlobal(ctx)
+	return len(nss) == 1 && nss[0] == ""
 }
 
 func Listen(ctx context.Context) error {
