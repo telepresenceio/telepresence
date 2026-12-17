@@ -120,16 +120,15 @@ func MainWithEnv(ctx context.Context) (err error) {
 		// _ = l.Set("6")
 		mgrFactory := false
 		mns := namespaces.GetOrGlobal(ctx)
-		global := len(mns) == 1 && mns[0] == ""
+		global := namespaces.IsGlobal(ctx)
 		if global {
 			clog.Debug(ctx, "Using cluster wide informers")
 		}
-		for _, ns := range mns {
-			ctx = informer.WithFactory(ctx, ns)
-		}
+		// All namespaces share the cluster-wide factory for as long as the manager is in global mode.
+		nsCtx := ctx
+		ctx = informer.WithFactories(ctx, func() bool { return namespaces.IsGlobal(nsCtx) })
 		if !(global || slices.Contains(mns, env.ManagerNamespace)) {
 			mgrFactory = true
-			ctx = informer.WithFactory(ctx, env.ManagerNamespace)
 		}
 
 		var injectorCertGetter mutator.InjectorCertGetter

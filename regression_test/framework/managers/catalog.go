@@ -1,6 +1,9 @@
 package managers
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Default is the manager configuration used by suites with no special
 // requirements: Baseline, with no overlay values. It sets no
@@ -79,6 +82,17 @@ func StaticNamespaces(ns ...string) Spec {
 	return Spec{
 		Key:    "static-namespaces/" + strings.Join(ns, ","),
 		Values: Values{Namespaces: ns},
+	}
+}
+
+// MaxNamespaceWatchers returns a manager spec that switches the manager to
+// cluster-wide informers once it manages more than n namespaces
+// (maxNamespaceSpecificWatchers=n). The Key is parameterized so specs with
+// different limits hash differently.
+func MaxNamespaceWatchers(n int) Spec {
+	return Spec{
+		Key:    "max-namespace-watchers/" + strconv.Itoa(n),
+		Values: Values{MaxNamespaceSpecificWatchers: &n},
 	}
 }
 

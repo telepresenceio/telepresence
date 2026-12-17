@@ -178,7 +178,7 @@ for now.
 
 - `managers.Default` plus parameterized specs (`NodeAgent()`,
   `InjectorDisabled()`, `InjectPolicy(p)`, `CertRegen(m)`,
-  `StaticNamespaces(ns...)`, `QuicNodePort()`, `AuthEnforcing()`,
+  `StaticNamespaces(ns...)`, `MaxNamespaceWatchers(n)`, `QuicNodePort()`, `AuthEnforcing()`,
   `UsageTo(addr)`, `AgentArrivalTimeout(d)`, `ClientConfig(key, values)`,
   `Compat(version)`, `CompatAgents(version)`).
   Every spec is Baseline + overlay; Baseline pins debug logging, the image

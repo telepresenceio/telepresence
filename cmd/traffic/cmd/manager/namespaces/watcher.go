@@ -322,6 +322,12 @@ func GetOrGlobal(ctx context.Context) (nss []string) {
 	return nss
 }
 
+// IsGlobal returns true if GetOrGlobal denotes a cluster-wide lister or watcher.
+func IsGlobal(ctx context.Context) bool {
+	nss := GetOrGlobal(ctx)
+	return len(nss) == 1 && nss[0] == ""
+}
+
 func Listen(ctx context.Context) error {
 	if h, ok := ctx.Value(nsKey{}).(*namesspacesHandle); ok {
 		return h.listen(ctx)
