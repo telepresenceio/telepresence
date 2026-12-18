@@ -14,7 +14,7 @@ Telepresence is a Kubernetes development tool that enables fast local developmen
   rewrite them shorter instead. Wrap commit message body lines at 72
   characters by default unless preserving exact external text requires a
   longer line.
-- **Always run `make lint` and fix every reported issue before pushing.** This is non-negotiable — CI runs the same linters and a push with lint errors wastes a CI cycle. If `make lint` finds problems, fix them in the appropriate commit (use `git commit --fixup=<sha>` followed by `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --gpg-sign <base>` to fold them in) before pushing.
+- **Before pushing, run the linter that covers what changed and fix every reported issue.** `make lint-go` when Go code changed, `make lint-rpc` when `.proto` files or shell scripts changed, `make lint-docs` when anything under `docs/` changed; `make lint` runs all three. A push that touches none of these, such as `make generate` output, the Helm chart, or workflow files, needs no lint run. CI runs the same linters and a push with lint errors wastes a CI cycle. If a linter finds problems, fix them in the appropriate commit (use `git commit --fixup=<sha>` followed by `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --gpg-sign <base>` to fold them in) before pushing.
 - Push the branch and create a pull request for review.
 - Always merge PRs with a merge commit (never squash or rebase).
 
