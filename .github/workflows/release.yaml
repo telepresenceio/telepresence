@@ -348,7 +348,7 @@ jobs:
             curl -fL ${{ env.DOWNLOAD_URL }}/telepresence-darwin-${{ matrix.arch }} -o ./telepresence || { echo "Curl command failed" ; exit 1; }
           elif [ "${{ runner.os }}" = "Windows" ]; then
             curl -fL ${{ env.DOWNLOAD_URL }}/telepresence-windows-${{ matrix.arch }}.zip -o ./telepresence.zip || { echo "Curl command failed" ; exit 1; }
-            unzip ./telepresence.zip || { echo "Unzip command failed" ; exit 1; }
+            "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf ./telepresence.zip || { echo "Unpacking the zip failed" ; exit 1; }
           else
               curl -fL ${{ env.DOWNLOAD_URL }}/telepresence-linux-${{ matrix.arch }} -o ./telepresence || { echo "Curl command failed" ; exit 1; }
           fi

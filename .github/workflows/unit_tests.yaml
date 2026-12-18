@@ -19,6 +19,7 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
+      docs_only: ${{ steps.decide.outputs.docs_only }}
       run_units: ${{ steps.decide.outputs.run_units }}
       inherited_from: ${{ steps.decide.outputs.inherited_from }}
     steps:
@@ -153,3 +154,54 @@ jobs:
           max_attempts: 3
           timeout_minutes: 12
           command: make check-unit
+
+  # The release workflow builds the Windows packages from a tag. This job
+  # builds the same packages for a pull request and checks their contents.
+  windows_package:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - amd64
+          - arm64
+    runs-on: windows-latest
+    env:
+      GOARCH: ${{ matrix.arch }}
+      TELEPRESENCE_REGISTRY: ghcr.io/telepresenceio
+      TELEPRESENCE_VERSION: v2.0.0-test.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: "${{ github.event.pull_request.head.sha }}"
+      - name: install dependencies
+        uses: ./.github/actions/install-dependencies
+      - name: generate binaries
+        run: make release-binary
+      - name: Install WiX Toolset
+        uses: ./.github/actions/install-wix
+      - name: Build WiX Installer
+        shell: bash
+        run: |
+          cd build-aux/wix-installer
+          make msi ARCH=${{ matrix.arch }}
+      - name: Check the packages
+        shell: bash
+        run: |
+          zip="build-output/release/telepresence-windows-${{ matrix.arch }}.zip"
+          unpacked=build-output/unpacked
+          mkdir "$unpacked"
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$zip" -C "$unpacked" || { echo "Unpacking the zip failed" ; exit 1; }
+          for f in "$unpacked/telepresence.exe" "$unpacked/wintun.dll" build-output/msi/MainPackage.msi; do
+            if [ ! -s "$f" ]; then
+              echo "$f is missing or empty"
+              exit 1
+            fi
+          done
+          if [ "${{ matrix.arch }}" = amd64 ]; then
+            output=$("$unpacked/telepresence.exe" version)
+            echo "$output"
+            echo "$output" | grep -q "Client\s*:\s*$TELEPRESENCE_VERSION" || { echo "Version does not match!" ; exit 1; }
+          fi
