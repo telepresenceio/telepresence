@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/telepresenceio/telepresence/v2/pkg/annotation"
+	"github.com/telepresenceio/telepresence/v2/regression_test/framework/admission"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/managers"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/rt"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/workloads"
@@ -28,6 +29,11 @@ func init() {
 // caller creates the ServiceAccount, forwards to the manager pod's webhook
 // port as it, and returns the local port and the account's token.
 func (s *injhardWebhook) caller() (port int, token string) {
+	return injhardCaller(&s.Suite)
+}
+
+// injhardCaller is injhardWebhook.caller for any suite.
+func injhardCaller(s *rt.Suite) (port int, token string) {
 	t := s.T()
 	ctx := s.Ctx()
 	r := s.R()
@@ -166,38 +172,9 @@ func (s *injhardWebhook) Test_ForgedAdmissionLeavesNoConfig() {
 // pod of workload name in podNS that asks for an agent. The request carries
 // reqNS as its namespace and the pod object keeps podNS.
 func (s *injhardWebhook) forgedPodReview(podNS, name, reqNS string) map[string]any {
-	ctx := s.Ctx()
-	var pl struct {
-		Items []map[string]any `json:"items"`
-	}
-	s.Require().NoError(s.R().KubectlJSON(ctx, podNS, &pl, "get", "pod", "-l", "app="+name))
-	s.Require().NotEmpty(pl.Items)
-	pod := pl.Items[0]
-	delete(pod, "status")
-	md := pod["metadata"].(map[string]any)
-	for _, k := range []string{"resourceVersion", "creationTimestamp", "managedFields"} {
-		delete(md, k)
-	}
-	md["name"] = "injhard-forged-pod"
-	md["uid"] = "00000000-0000-4000-8000-0000000000f2"
-	anns, _ := md["annotations"].(map[string]any)
-	if anns == nil {
-		anns = map[string]any{}
-	}
-	anns[annotation.InjectTrafficAgent] = "enabled"
-	md["annotations"] = anns
-	return map[string]any{
-		"apiVersion": "admission.k8s.io/v1",
-		"kind":       "AdmissionReview",
-		"request": map[string]any{
-			"uid":       "00000000-0000-4000-8000-0000000000f3",
-			"kind":      map[string]any{"group": "", "version": "v1", "kind": "Pod"},
-			"resource":  map[string]any{"group": "", "version": "v1", "resource": "pods"},
-			"namespace": reqNS,
-			"operation": "CREATE",
-			"object":    pod,
-		},
-	}
+	pod, err := admission.LivePodCopy(s.Ctx(), s.R(), &rt.Workload{Name: name, Namespace: podNS})
+	s.Require().NoError(err)
+	return admission.Review(reqNS, pod)
 }
 
 // requireAdmittedUnchanged posts review to the webhook and requires an
@@ -240,4 +217,46 @@ func (s *injhardWebhook) Test_ForgedAdmissionWithForeignPodNamespace() {
 	ns := rt.PrivateUnmanagedNamespace(rt.Env{Ctx: s.Ctx(), T: t, R: s.R()}, "injhard-foreign")
 	wl := rt.Get(t, rt.WorkloadFixture(ns, workloads.Echo("injhard-foreign-victim")))
 	s.requireAdmittedUnchanged(s.forgedPodReview(ns, wl.Name, s.AppNamespace()))
+}
+
+// Test_UnownedPodGetsNoPatch sends admission requests for hand-made pods that
+// ask for an agent and name a workload without being owned by it: by the
+// workload labels alone, and by an owner reference to the workload's
+// ReplicaSet with a made-up or empty UID. Each is admitted without a patch,
+// while a copy of a live pod of the workload gets one.
+func (s *injhardWebhook) Test_UnownedPodGetsNoPatch() {
+	t := s.T()
+	ctx := s.Ctx()
+	r := s.R()
+	ns := s.AppNamespace()
+	rt.Mutate(t, rt.ManagerFixture(managers.Default))
+
+	wl := s.Workload(workloads.Echo("injhard-unowned-victim"))
+	rsName, err := admission.ReplicaSetName(ctx, r, wl)
+	s.Require().NoError(err)
+	port, _ := s.caller()
+
+	live, err := admission.LivePodCopy(ctx, r, wl)
+	s.Require().NoError(err)
+	code, body, answer, err := admission.Send(ctx, injhardLocal(port), admission.Review(ns, live))
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, code, "%s", body)
+	s.Require().Contains(string(answer.Patch), agentContainerName, "a copy of a live pod should get an agent patch: %s", body)
+
+	for _, tc := range []struct {
+		name string
+		pod  map[string]any
+	}{
+		{"workload labels without owner", admission.Pod(wl, admission.WorkloadLabels(wl))},
+		{"owner with made-up UID", admission.Pod(wl, nil, admission.ControllerOwner(rsName, "00000000-0000-4000-8000-0000000000a2"))},
+		{"owner with empty UID", admission.Pod(wl, nil, admission.ControllerOwner(rsName, ""))},
+	} {
+		s.Run(tc.name, func() {
+			code, body, answer, err := admission.Send(ctx, injhardLocal(port), admission.Review(ns, tc.pod))
+			s.Require().NoError(err)
+			s.Require().Equal(http.StatusOK, code, "%s", body)
+			s.Require().True(answer.Allowed, "the request should be admitted: %s", body)
+			s.Require().Empty(answer.Patch, "the request should be admitted unchanged: %s", answer.Patch)
+		})
+	}
 }
