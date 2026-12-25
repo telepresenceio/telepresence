@@ -647,6 +647,6 @@ push-udp-echo:
 
 K8S_VERSION ?= $(shell go list -m k8s.io/client-go | awk '{print $$2}' | sed -e 's/v0./v1./')
 charts/telepresence-oss/k8s-defs.json: go.mod
-	curl -o $@ --fail -L https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/$(K8S_VERSION)-standalone/_definitions.json
+	curl -o $@ --fail --retry 5 --retry-all-errors -L https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/$(K8S_VERSION)-standalone/_definitions.json
 
 build-deps: charts/telepresence-oss/k8s-defs.json
