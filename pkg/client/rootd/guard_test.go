@@ -77,7 +77,10 @@ func newGuardFixtureManaged(t *testing.T, managed bool) *guardFixture {
 
 func (f *guardFixture) connect(t *testing.T, c rpc.DaemonClient) (*rpc.DaemonStatus, error) {
 	t.Helper()
-	return c.Connect(t.Context(), &rpc.NetworkConfig{ClientConfig: f.cfg})
+	return c.Connect(t.Context(), &rpc.NetworkConfig{
+		Session:      &manager.SessionInfo{SessionId: "guard-test"},
+		ClientConfig: f.cfg,
+	})
 }
 
 func (f *guardFixture) hasSession() bool {
