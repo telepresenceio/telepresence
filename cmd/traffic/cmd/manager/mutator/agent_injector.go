@@ -158,6 +158,10 @@ func (a *agentInjector) Inject(ctx context.Context, req *admission.AdmissionRequ
 			// Not an error. It just means that the pod is not eligible for intercepts.
 			return nil, nil
 		}
+		if !PodControlledBy(ctx, pod, wl) {
+			clog.Debugf(ctx, "Skipping webhook for %s.%s: its owner references don't lead to %s", pod.Name, pod.Namespace, wl)
+			return nil, nil
+		}
 		if ia == "enabled" {
 			sc, err = a.configFor(ctx, wl)
 			if err != nil {

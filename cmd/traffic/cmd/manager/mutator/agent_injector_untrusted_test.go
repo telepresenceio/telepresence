@@ -24,10 +24,14 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/k8sapi"
 )
 
-const untrustedNs, untrustedName = "some-ns", "echo"
+const (
+	untrustedNs, untrustedName = "some-ns", "echo"
+	untrustedRSName            = untrustedName + "-6699c6cb54"
+)
 
 // untrustedInjectorContext returns a context whose informer stores hold a Deployment (with the
-// given pod template annotations), a Service selecting it, and the given pods.
+// given pod template annotations), a Service selecting it, and the given pods. The client holds
+// the ReplicaSet of the Deployment.
 func untrustedInjectorContext(t *testing.T, tplAnnotations map[string]string, pods ...*core.Pod) context.Context {
 	one := int32(1)
 	dep := &apps.Deployment{
@@ -53,7 +57,17 @@ func untrustedInjectorContext(t *testing.T, tplAnnotations map[string]string, po
 			Ports:    []core.ServicePort{{Name: "http", Port: 80, TargetPort: intstr.FromString("http")}},
 		},
 	}
-	client := fake.NewSimpleClientset()
+	rs := &apps.ReplicaSet{
+		TypeMeta: meta.TypeMeta{Kind: "ReplicaSet", APIVersion: "apps/v1"},
+		ObjectMeta: meta.ObjectMeta{
+			Name:            untrustedRSName,
+			Namespace:       untrustedNs,
+			UID:             "rs-uid",
+			OwnerReferences: []meta.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: untrustedName, UID: dep.UID, Controller: boolP(true)}},
+		},
+		Spec: apps.ReplicaSetSpec{Selector: dep.Spec.Selector},
+	}
+	client := fake.NewSimpleClientset(rs)
 	ctx := testutil.NewContext(t, false)
 	ctx = k8sapi.WithJoinedClientSetInterface(ctx, client, argorolloutsfake.NewSimpleClientset())
 	ctx = informer.WithFactory(ctx, "")
@@ -85,7 +99,7 @@ func untrustedPod(uid string, anns map[string]string) *core.Pod {
 			UID:             types.UID(uid),
 			Labels:          map[string]string{"app": untrustedName},
 			Annotations:     anns,
-			OwnerReferences: []meta.OwnerReference{{APIVersion: "apps/v1", Kind: "Deployment", Name: untrustedName, Controller: boolP(true)}},
+			OwnerReferences: []meta.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: untrustedRSName, UID: "rs-uid", Controller: boolP(true)}},
 		},
 		Spec: core.PodSpec{Containers: []core.Container{{
 			Name:  "app",

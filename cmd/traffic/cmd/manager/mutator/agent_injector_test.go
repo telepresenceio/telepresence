@@ -921,12 +921,23 @@ matchExpressions:
 		return strings.TrimSuffix(podName, podSuffix)
 	}
 
+	rsName := func(name string) string {
+		return name + "-6699c6cb54"
+	}
+	rsUID := func(name string) k8sTypes.UID {
+		return k8sTypes.UID(name + "-rs-uid")
+	}
+	depUID := func(name string) k8sTypes.UID {
+		return k8sTypes.UID(name + "-dep-uid")
+	}
+
 	podOwner := func(name string) []meta.OwnerReference {
 		return []meta.OwnerReference{
 			{
 				APIVersion: "apps/v1",
-				Kind:       "Deployment",
-				Name:       name,
+				Kind:       "ReplicaSet",
+				Name:       rsName(name),
+				UID:        rsUID(name),
 				Controller: boolP(true),
 			},
 		}
@@ -963,6 +974,7 @@ matchExpressions:
 				ObjectMeta: meta.ObjectMeta{
 					Name:        name,
 					Namespace:   "some-ns",
+					UID:         depUID(name),
 					Labels:      nil,
 					Annotations: nil,
 				},
@@ -975,6 +987,30 @@ matchExpressions:
 					Selector: &meta.LabelSelector{MatchLabels: map[string]string{
 						"service": name,
 					}},
+				},
+			}
+		}
+
+		replicaSet := func(name string) *apps.ReplicaSet {
+			return &apps.ReplicaSet{
+				TypeMeta: meta.TypeMeta{
+					Kind:       "ReplicaSet",
+					APIVersion: "apps/v1",
+				},
+				ObjectMeta: meta.ObjectMeta{
+					Name:      rsName(name),
+					Namespace: "some-ns",
+					UID:       rsUID(name),
+					OwnerReferences: []meta.OwnerReference{{
+						APIVersion: "apps/v1",
+						Kind:       "Deployment",
+						Name:       name,
+						UID:        depUID(name),
+						Controller: boolP(true),
+					}},
+				},
+				Spec: apps.ReplicaSetSpec{
+					Selector: &meta.LabelSelector{MatchLabels: map[string]string{"service": name}},
 				},
 			}
 		}
@@ -1080,6 +1116,8 @@ matchExpressions:
 			&podNumericPort,
 			deployment(&podNamedPort),
 			deployment(&podNumericPort),
+			replicaSet("named-port"),
+			replicaSet("numeric-port"),
 		)
 	}
 
