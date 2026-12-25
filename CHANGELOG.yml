@@ -24,6 +24,19 @@
 #
 # For older changes, see CHANGELOG.OLD.md
 items:
+  - version: 2.35.1
+    date: 2026-12-25
+    notes:
+      - type: security
+        title: The agent-injector answers only for pods that belong to the workload
+        body: >-
+          The agent-injector webhook answered an admission request for any
+          pod that named a workload, and the answer held the traffic-agent
+          configuration of that workload. With
+          <code>agentInjector.mutationAware=false</code> it also held the
+          environment entries of the workload's pod template. The webhook
+          now answers only when the owner references of the pod lead to the
+          workload. Reported by <code>r-bedekar</code>.
   - version: 2.35.0
     date: 2026-12-17
     notes:

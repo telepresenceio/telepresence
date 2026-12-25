@@ -177,7 +177,8 @@ for now.
 ## Catalogs
 
 - `managers.Default` plus parameterized specs (`NodeAgent()`,
-  `InjectorDisabled()`, `InjectPolicy(p)`, `CertRegen(m)`,
+  `InjectorDisabled()`, `InjectPolicy(p)`, `MutationAware(b)`,
+  `CertRegen(m)`,
   `StaticNamespaces(ns...)`, `MaxNamespaceWatchers(n)`, `QuicNodePort()`, `AuthEnforcing()`,
   `UsageTo(addr)`, `AgentArrivalTimeout(d)`, `ClientConfig(key, values)`,
   `Compat(version)`, `CompatAgents(version)`).

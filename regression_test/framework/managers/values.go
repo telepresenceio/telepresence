@@ -94,16 +94,18 @@ type Values struct {
 
 // AgentInjector is the chart's agentInjector.* shape, restricted to the
 // fields the catalog configures: whether the webhook is enabled at all, the
-// injection policy, and the mutating webhook's certificate/reinvocation
-// settings.
+// injection policy, whether the injector is mutation aware, and the mutating
+// webhook's certificate/reinvocation settings.
 type AgentInjector struct {
 	// Enabled is a pointer so InjectorDisabled() can force it to false: a
 	// plain bool can't be distinguished from "not set" by Merge, which would
 	// make agentInjector.enabled=false unreachable through the overlay.
-	Enabled      *bool       `json:"enabled,omitempty"`
-	InjectPolicy string      `json:"injectPolicy,omitempty"`
-	Certificate  Certificate `json:"certificate,omitzero"`
-	Webhook      Webhook     `json:"webhook,omitzero"`
+	Enabled      *bool  `json:"enabled,omitempty"`
+	InjectPolicy string `json:"injectPolicy,omitempty"`
+	// MutationAware is a pointer since the chart's default is true.
+	MutationAware *bool       `json:"mutationAware,omitempty"`
+	Certificate   Certificate `json:"certificate,omitzero"`
+	Webhook       Webhook     `json:"webhook,omitzero"`
 }
 
 // Certificate is the chart's agentInjector.certificate.* shape, restricted
@@ -513,6 +515,9 @@ func mergeAgentInjector(base, over AgentInjector) AgentInjector {
 	}
 	if over.InjectPolicy != "" {
 		base.InjectPolicy = over.InjectPolicy
+	}
+	if over.MutationAware != nil {
+		base.MutationAware = over.MutationAware
 	}
 	base.Certificate = mergeCertificate(base.Certificate, over.Certificate)
 	base.Webhook = mergeWebhook(base.Webhook, over.Webhook)

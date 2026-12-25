@@ -35,6 +35,16 @@ func InjectPolicy(p string) Spec {
 	}
 }
 
+// MutationAware returns a manager spec setting agentInjector.mutationAware to
+// aware. When false, the injector builds its patch from the workload's pod
+// template instead of from the admitted pod.
+func MutationAware(aware bool) Spec {
+	return Spec{
+		Key:    "mutation-aware/" + strconv.FormatBool(aware),
+		Values: Values{AgentInjector: AgentInjector{MutationAware: &aware}},
+	}
+}
+
 // CertRegen returns a manager spec that forces the mutating webhook's
 // certificate to be regenerated (agentInjector.certificate.regenerate=true)
 // using accessMethod ("watch" or "mount") to read it

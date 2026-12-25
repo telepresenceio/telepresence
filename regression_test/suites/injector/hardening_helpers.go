@@ -1,14 +1,10 @@
 package injector
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/telepresenceio/telepresence/v2/regression_test/framework/admission"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/managers"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/rt"
 )
@@ -210,27 +207,12 @@ func injhardForward(t *testing.T, ctx context.Context, r *rt.Runtime, asSA, pod 
 // injhardWebhookDo sends one request to the webhook port behind a local
 // forward and returns the status code and body.
 func injhardWebhookDo(ctx context.Context, port int, method, path string, header map[string]string, body []byte) (int, []byte, error) {
-	cl := &http.Client{
-		Timeout: 20 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // the webhook's certificate is self-signed
-			DisableKeepAlives: true,
-		},
-	}
-	req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("https://127.0.0.1:%d%s", port, path), bytes.NewReader(body))
-	if err != nil {
-		return 0, nil, err
-	}
-	for k, v := range header {
-		req.Header.Set(k, v)
-	}
-	rsp, err := cl.Do(req)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer rsp.Body.Close()
-	b, err := io.ReadAll(rsp.Body)
-	return rsp.StatusCode, b, err
+	return admission.Do(ctx, injhardLocal(port), method, path, header, body)
+}
+
+// injhardLocal is the address of a local forward.
+func injhardLocal(port int) string {
+	return fmt.Sprintf("127.0.0.1:%d", port)
 }
 
 // injhardJSON marshals v or fails the test.
