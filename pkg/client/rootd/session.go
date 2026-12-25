@@ -394,6 +394,7 @@ func createSession(
 	}
 	sn, err := newSession(cl, mi, conn, true, ver, activity, false)
 	if err != nil {
+		_ = conn.Close()
 		return nil, err
 	}
 	sn.credentials = credentials

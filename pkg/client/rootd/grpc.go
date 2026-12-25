@@ -119,6 +119,9 @@ func (s *service) Connect(ctx context.Context, info *rpc.NetworkConfig) (reply *
 	if s.quitting {
 		return nil, status.Error(codes.Unavailable, "the root daemon is shutting down")
 	}
+	if info.GetSession().GetSessionId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "the connect request names no session")
+	}
 
 	cfg, err := sessionConfig(s, client.GetConfig(s), info.ClientConfig, s.managed)
 	if err != nil {
