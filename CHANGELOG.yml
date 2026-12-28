@@ -33,6 +33,16 @@ items:
           The root daemon accepted a connect request without session
           information and could then stop with an error. It now refuses such a
           request.
+      - type: bugfix
+        title: A replaced container's port works when another container is intercepted
+        body: >-
+          When a pod had two containers whose Service ports both used a
+          numeric <code>targetPort</code>, replacing one container made its
+          port refuse connections. After the replace ended, the restored
+          container never received traffic and the pod stayed not Ready. The
+          traffic-agent now redirects only the ports of containers that it
+          intercepts.
+        docs: https://github.com/telepresenceio/telepresence/issues/4437
   - version: 2.35.1
     date: 2026-12-25
     notes:
