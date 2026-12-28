@@ -60,7 +60,7 @@ spec:
   ports:
     - name: {{ .PortName }}
       port: {{ .Port }}
-      targetPort: {{ .PortName }}
+      targetPort: {{ if .NumericTargetPort }}{{ .Port }}{{ else }}{{ .PortName }}{{ end }}
 {{- if .AppProtocol }}
       appProtocol: {{ .AppProtocol }}
 {{- end }}
@@ -71,6 +71,13 @@ spec:
     - name: {{ .Name }}
       port: {{ .Port }}
       targetPort: {{ .Name }}
+{{- end }}
+{{- range .ExtraContainers }}
+{{- if .ServicePort }}
+    - name: {{ .ServicePort }}
+      port: {{ .Port }}
+      targetPort: {{ .Port }}
+{{- end }}
 {{- end }}
 ---
 {{- end }}
@@ -203,6 +210,13 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ .Port }}
+{{- if .ReadinessProbe }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: {{ .Port }}
+            periodSeconds: 1
+{{- end }}
           env:
             - name: PORTS
               value: "{{ .Port }}"

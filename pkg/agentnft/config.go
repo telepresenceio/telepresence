@@ -70,13 +70,17 @@ type Config struct {
 }
 
 // ConfigFor translates a sidecar agent config into the ruleset Config
-// for the pod it serves: every container's port-unique intercepts are
-// flattened into one list, numeric target ports record the proxy port
-// that pass-through dials use, and the mesh dial subnets are carried
-// over.
+// for the pod it serves: the port-unique intercepts of every container with
+// ReplacePolicyIntercept are flattened into one list, numeric target ports
+// record the proxy port that pass-through dials use, and the mesh dial
+// subnets are carried over. Containers with another replace policy get no
+// redirect because the agent doesn't listen on the agent port for them.
 func ConfigFor(sc *agentconfig.Sidecar, loopback string, podIP netip.Addr, owner OwnerMatch) Config {
 	var intercepts []Intercept
 	for _, cn := range sc.Containers {
+		if cn.Replace != agentconfig.ReplacePolicyIntercept {
+			continue
+		}
 		for _, ic := range agentconfig.PortUniqueIntercepts(cn) {
 			nic := Intercept{
 				Protocol:      ic.Protocol,

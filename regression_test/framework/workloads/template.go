@@ -69,6 +69,10 @@ type Template struct {
 	// MountPath, which is meant to lie inside another volume's mount path.
 	// Rendered for the Deployment and ReplicaSet kinds.
 	NestedVolume ConfigVolume
+	// NumericTargetPort renders the primary Service port's targetPort as the
+	// container port number instead of the port name. Rendered for the
+	// Deployment and ReplicaSet kinds.
+	NumericTargetPort bool
 	// UDP marks the primary port ("http" by default) as UDP instead of TCP.
 	// Set by UDPEcho; ExtraPorts stay TCP-only, since no template currently
 	// needs a mixed-protocol workload.
@@ -191,6 +195,11 @@ type ExtraContainer struct {
 	Port         int32
 	Env          map[string]string
 	ConfigVolume ConfigVolume
+	// ServicePort, when non-empty, adds a Service port of that name with
+	// port Port and a numeric targetPort Port.
+	ServicePort string
+	// ReadinessProbe adds an HTTP readiness probe on Port.
+	ReadinessProbe bool
 }
 
 // VolumeName is the pod volume name c's ConfigVolume mounts under: distinct
