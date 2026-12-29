@@ -11,5 +11,5 @@ require (
 	github.com/tc-hib/winres v0.3.1 // indirect
 	github.com/urfave/cli/v2 v2.27.7 // indirect
 	github.com/xrash/smetrics v0.0.0-20261013231157-39c47d93efba // indirect
-	golang.org/x/image v0.48.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
 )
