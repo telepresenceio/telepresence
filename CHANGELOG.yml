@@ -24,6 +24,38 @@
 #
 # For older changes, see CHANGELOG.OLD.md
 items:
+  - version: 2.36.0
+    date: (TBD)
+    notes:
+      - type: change
+        title: Telepresence uses Helm 4
+        body: >-
+          The <code>telepresence helm</code> commands now build on Helm 4.
+          Helm waits for the traffic-manager with its status watcher, which
+          reports a failed resource at once and also waits for custom
+          resources such as cert-manager certificates. A new install uses
+          server-side apply, and an upgrade keeps the apply method of the
+          existing release. The watcher lists and watches every kind of
+          resource in the release, so an installer with a role from
+          <code>telepresence rbac generate install</code> must generate and
+          apply that role again before using the new client.
+          <code>telepresence helm uninstall</code> prints a warning that
+          lists the resources that Helm left in the cluster, and Helm's
+          progress messages are logged at debug level.
+        docs: reference/rbac#generating-rbac
+      - type: change
+        title: Help for boolean flags shows the accepted values
+        body: >-
+          The help text and the CLI reference now show a boolean flag as
+          <code>--flag[=true|false]</code>. The flags work as before.
+      - type: bugfix
+        title: The root daemon no longer hangs when it closes the VIF on Linux
+        body: >-
+          When a session ended on Linux, a reader of the virtual network
+          interface could start a new read after its stop signal was
+          discarded and then wait forever, so the root daemon never finished
+          the disconnect. The device now waits for its readers before it
+          discards the signal.
   - version: 2.35.2
     date: 2026-12-29
     notes:
