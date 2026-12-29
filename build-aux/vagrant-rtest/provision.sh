@@ -6,8 +6,8 @@ set -euo pipefail
 
 KUBECTL_VERSION="v1.33.5"
 MINIKUBE_VERSION="v1.36.0"
-HELM_VERSION="v3.19.0"
-GO_VERSION="1.26.3"
+HELM_VERSION="v4.3.3"
+GO_VERSION="1.27.4"
 ARCH="amd64"
 
 export DEBIAN_FRONTEND=noninteractive
