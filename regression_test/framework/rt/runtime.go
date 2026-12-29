@@ -535,6 +535,25 @@ func (r *Runtime) CLIWithEnv(overrides map[string]string) *cli.TP {
 	}
 }
 
+// ReleasedCLI returns a cli.TP bound to the released client of version v. Its
+// client config names the public image registry instead of the run's registry,
+// so that the release it installs is the one that v ships.
+func (r *Runtime) ReleasedCLI(ctx context.Context, v semver.Version) (*cli.TP, error) {
+	exe, err := downloadBinary(ctx, r.buildOutput, v)
+	if err != nil {
+		return nil, err
+	}
+	dir, _, err := r.variantConfigDir(func(cfg client.Config) {
+		cfg.Images().PrivateRegistry = client.GetDefaultConfig().Images().PrivateRegistry
+	})
+	if err != nil {
+		return nil, err
+	}
+	tp := r.CLIWithEnv(map[string]string{"DEV_TELEPRESENCE_CONFIG_DIR": dir})
+	tp.Exe = exe
+	return tp, nil
+}
+
 // envWithOverrides returns childEnv with overrides applied: existing
 // KEY=value entries are replaced in place; new keys are appended in sorted
 // order so the result is deterministic.

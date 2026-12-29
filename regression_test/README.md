@@ -70,6 +70,7 @@ The shell environment always wins; there is no config file.
 | `RTEST_CLIENT_VERSION` | compat: released client (downloaded + cached) | version under test |
 | `RTEST_MANAGER_VERSION` | compat: released chart/manager from the public registry | version under test |
 | `RTEST_MANAGER_REGISTRY` | registry for a pinned manager version | ghcr.io/telepresenceio |
+| `RTEST_UPGRADE_FROM` | released client version that `HelmUpgradeRelease` installs with, then upgrades; unset skips it | unset |
 | `RTEST_LABELS` / `RTEST_SKIP_LABELS` | comma lists, ANY-match select/deselect | unset |
 | `RTEST_FRESH=1` | ignore adoptable resources | off |
 | `RTEST_TEARDOWN=1` | destroy resources at run end even in dev mode | off |
@@ -211,6 +212,11 @@ ship without compat coverage. `compat.MinManager(t, ">=2.30.0")`-style
 gates skip feature tests the counterpart lacks. The `CompatSim` test
 installs the built manager with `compatibility.version=2.21.0`, proving
 every `Unimplemented` fallback chain without real old images.
+
+`HelmUpgradeRelease` (install area) installs the traffic-manager with the
+released client that `RTEST_UPGRADE_FROM` names, which must be a version that
+uses Helm 3. It then upgrades, intercepts and uninstalls with the built
+client.
 
 ## Coverage
 
