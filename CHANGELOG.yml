@@ -25,7 +25,7 @@
 # For older changes, see CHANGELOG.OLD.md
 items:
   - version: 2.35.2
-    date: (TBD)
+    date: 2026-12-29
     notes:
       - type: bugfix
         title: The root daemon refuses a connect request that names no session
