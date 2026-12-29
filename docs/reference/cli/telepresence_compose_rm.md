@@ -13,7 +13,7 @@ Removes stopped service containers
 
 ### Flags:
 ```
-  -h, --help   help for rm
+  -h, --help[=true|false]   help for rm
 ```
 
 ### Compose flags:
@@ -27,9 +27,9 @@ Removes stopped service containers
 
 ### Compose rm flags:
 ```
-  -f, --force     Don't ask to confirm removal
-  -s, --stop      Stop the containers, if required, before removing
-  -v, --volumes   Remove any anonymous volumes attached to containers
+  -f, --force[=true|false]     Don't ask to confirm removal
+  -s, --stop[=true|false]      Stop the containers, if required, before removing
+  -v, --volumes[=true|false]   Remove any anonymous volumes attached to containers
 ```
 
 ### Global Flags:

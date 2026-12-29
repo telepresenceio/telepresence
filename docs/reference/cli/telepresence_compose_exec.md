@@ -13,7 +13,7 @@ Execute a command in a running container
 
 ### Flags:
 ```
-  -h, --help   help for exec
+  -h, --help[=true|false]   help for exec
 ```
 
 ### Compose flags:
@@ -27,13 +27,13 @@ Execute a command in a running container
 
 ### Compose exec flags:
 ```
-  -d, --detach            Detached mode: Run command in the background
-  -e, --env stringArray   Set environment variables
-      --index int         Index of the container if service has multiple replicas
-  -T, --no-tty            Disable pseudo-TTY allocation. By default 'docker compose exec' allocates a TTY. (default true)
-      --privileged        Give extended privileges to the process
-  -u, --user string       Run the command as this user
-  -w, --workdir string    Path to workdir directory for this command
+  -d, --detach[=true|false]       Detached mode: Run command in the background
+  -e, --env stringArray           Set environment variables
+      --index int                 Index of the container if service has multiple replicas
+  -T, --no-tty[=true|false]       Disable pseudo-TTY allocation. By default 'docker compose exec' allocates a TTY. (default true)
+      --privileged[=true|false]   Give extended privileges to the process
+  -u, --user string               Run the command as this user
+  -w, --workdir string            Path to workdir directory for this command
 ```
 
 ### Global Flags:

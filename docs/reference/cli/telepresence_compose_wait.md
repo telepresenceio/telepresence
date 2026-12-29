@@ -13,7 +13,7 @@ Block until containers of all (or specified) services stop.
 
 ### Flags:
 ```
-  -h, --help   help for wait
+  -h, --help[=true|false]   help for wait
 ```
 
 ### Compose flags:
@@ -27,7 +27,7 @@ Block until containers of all (or specified) services stop.
 
 ### Compose wait flags:
 ```
-      --down-project   Drops project when the first container stops
+      --down-project[=true|false]   Drops project when the first container stops
 ```
 
 ### Global Flags:

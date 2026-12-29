@@ -13,7 +13,7 @@ curl with daemon network
 
 ### Flags:
 ```
-  -h, --help   help for curl
+  -h, --help[=true|false]   help for curl
 ```
 
 ### Global Flags:

@@ -13,7 +13,7 @@ Parse, resolve and render compose file in canonical format
 
 ### Flags:
 ```
-  -h, --help   help for config
+  -h, --help[=true|false]   help for config
 ```
 
 ### Compose flags:
@@ -27,25 +27,25 @@ Parse, resolve and render compose file in canonical format
 
 ### Compose config flags:
 ```
-      --environment             Print environment used for interpolation.
-      --format string           Format the output. Values: [yaml | json]
-      --hash string             Print the service config hash, one per line.
-      --images                  Print the image names, one per line.
-      --lock-image-digests      Produces an override file with image digests
-      --models                  Print the model names, one per line.
-      --networks                Print the network names, one per line.
-      --no-consistency          Don't check model consistency - warning: may produce invalid Compose output
-      --no-env-resolution       Don't resolve service env files
-      --no-interpolate          Don't interpolate environment variables
-      --no-normalize            Don't normalize compose model
-      --no-path-resolution      Don't resolve file paths
-  -o, --output string           Save to file (default to stdout)
-      --profiles                Print the profile names, one per line.
-  -q, --quiet                   Only validate the configuration, don't print anything
-      --resolve-image-digests   Pin image tags to digests
-      --services                Print the service names, one per line.
-      --variables               Print model variables and default values.
-      --volumes                 Print the volume names, one per line.
+      --environment[=true|false]             Print environment used for interpolation.
+      --format string                        Format the output. Values: [yaml | json]
+      --hash string                          Print the service config hash, one per line.
+      --images[=true|false]                  Print the image names, one per line.
+      --lock-image-digests[=true|false]      Produces an override file with image digests
+      --models[=true|false]                  Print the model names, one per line.
+      --networks[=true|false]                Print the network names, one per line.
+      --no-consistency[=true|false]          Don't check model consistency - warning: may produce invalid Compose output
+      --no-env-resolution[=true|false]       Don't resolve service env files
+      --no-interpolate[=true|false]          Don't interpolate environment variables
+      --no-normalize[=true|false]            Don't normalize compose model
+      --no-path-resolution[=true|false]      Don't resolve file paths
+  -o, --output string                        Save to file (default to stdout)
+      --profiles[=true|false]                Print the profile names, one per line.
+  -q, --quiet[=true|false]                   Only validate the configuration, don't print anything
+      --resolve-image-digests[=true|false]   Pin image tags to digests
+      --services[=true|false]                Print the service names, one per line.
+      --variables[=true|false]               Print model variables and default values.
+      --volumes[=true|false]                 Print the volume names, one per line.
 ```
 
 ### Global Flags:

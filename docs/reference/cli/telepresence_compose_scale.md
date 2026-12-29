@@ -13,7 +13,7 @@ Scale services
 
 ### Flags:
 ```
-  -h, --help   help for scale
+  -h, --help[=true|false]   help for scale
 ```
 
 ### Compose flags:
@@ -27,7 +27,7 @@ Scale services
 
 ### Compose scale flags:
 ```
-      --no-deps   Don't start linked services
+      --no-deps[=true|false]   Don't start linked services
 ```
 
 ### Global Flags:

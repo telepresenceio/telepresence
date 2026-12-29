@@ -135,7 +135,7 @@ following Free and Open Source software:
     github.com/spf13/afero                                                    v1.16.1                               Apache License 2.0
     github.com/spf13/cast                                                     v1.11.0                               MIT license
     github.com/spf13/cobra                                                    v1.10.2                               Apache License 2.0
-    github.com/spf13/pflag                                                    v1.0.10                               3-clause BSD license
+    github.com/spf13/pflag                                                    v1.1.0                                3-clause BSD license
     github.com/stretchr/testify                                               v1.12.1                               3-clause BSD license, ISC license, MIT license
     github.com/telepresenceio/clog                                            v0.0.0-20260114221933-287514cf9831    Apache License 2.0
     github.com/telepresenceio/go-ftpserver                                    v1.3.0                                Apache License 2.0

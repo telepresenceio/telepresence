@@ -17,9 +17,9 @@ Show all MCP servers configured in Cursor
 
 ### Flags:
 ```
-      --config-path string   Path to Cursor config file
-  -h, --help                 help for list
-      --workspace            List from workspace settings (.cursor/mcp.json) instead of user settings
+      --config-path string       Path to Cursor config file
+  -h, --help[=true|false]        help for list
+      --workspace[=true|false]   List from workspace settings (.cursor/mcp.json) instead of user settings
 ```
 
 ### Global Flags:

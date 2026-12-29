@@ -13,14 +13,14 @@ List current intercepts
 
 ### Flags:
 ```
-  -a, --agents             with installed agents only
-      --debug              include debugging information
-  -h, --help               help for list
-  -g, --ingests            ingests
-  -i, --intercepts         intercepts
-  -n, --namespace string   If present, the namespace scope for this CLI request
-  -r, --replacements       replacements
-  -t, --wiretaps           wiretaps
+  -a, --agents[=true|false]         with installed agents only
+      --debug[=true|false]          include debugging information
+  -h, --help[=true|false]           help for list
+  -g, --ingests[=true|false]        ingests
+  -i, --intercepts[=true|false]     intercepts
+  -n, --namespace string            If present, the namespace scope for this CLI request
+  -r, --replacements[=true|false]   replacements
+  -t, --wiretaps[=true|false]       wiretaps
 ```
 
 ### Global Flags:

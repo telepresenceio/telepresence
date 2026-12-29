@@ -13,7 +13,7 @@ docker compose cp [OPTIONS] SRC_PATH|- SERVICE:DEST_PATH
 
 ### Flags:
 ```
-  -h, --help   help for cp
+  -h, --help[=true|false]   help for cp
 ```
 
 ### Compose flags:
@@ -27,10 +27,10 @@ docker compose cp [OPTIONS] SRC_PATH|- SERVICE:DEST_PATH
 
 ### Compose cp flags:
 ```
-      --all           Include containers created by the run command
-  -a, --archive       Archive mode (copy all uid/gid information)
-  -L, --follow-link   Always follow symbol link in SRC_PATH
-      --index int     Index of the container if service has multiple replicas
+      --all[=true|false]           Include containers created by the run command
+  -a, --archive[=true|false]       Archive mode (copy all uid/gid information)
+  -L, --follow-link[=true|false]   Always follow symbol link in SRC_PATH
+      --index int                  Index of the container if service has multiple replicas
 ```
 
 ### Global Flags:

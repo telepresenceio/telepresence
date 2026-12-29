@@ -13,7 +13,7 @@ Unpause services
 
 ### Flags:
 ```
-  -h, --help   help for unpause
+  -h, --help[=true|false]   help for unpause
 ```
 
 ### Compose flags:

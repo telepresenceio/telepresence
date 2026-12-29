@@ -13,7 +13,7 @@ Pull service images
 
 ### Flags:
 ```
-  -h, --help   help for pull
+  -h, --help[=true|false]   help for pull
 ```
 
 ### Compose flags:
@@ -27,11 +27,11 @@ Pull service images
 
 ### Compose pull flags:
 ```
-      --ignore-buildable       Ignore images that can be built
-      --ignore-pull-failures   Pull what it can and ignores images with pull failures
-      --include-deps           Also pull services declared as dependencies
-      --policy string          Apply pull policy (&quot;missing&quot;|&quot;always&quot;)
-  -q, --quiet                  Pull without printing progress information
+      --ignore-buildable[=true|false]       Ignore images that can be built
+      --ignore-pull-failures[=true|false]   Pull what it can and ignores images with pull failures
+      --include-deps[=true|false]           Also pull services declared as dependencies
+      --policy string                       Apply pull policy (&quot;missing&quot;|&quot;always&quot;)
+  -q, --quiet[=true|false]                  Pull without printing progress information
 ```
 
 ### Global Flags:

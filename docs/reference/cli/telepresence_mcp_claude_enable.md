@@ -19,7 +19,7 @@ Add this application as an MCP server in Claude Desktop
 ```
       --config-path string   Path to Claude config file
   -e, --env stringToString   Environment variables (e.g., --env KEY1=value1 --env KEY2=value2) (default [])
-  -h, --help                 help for enable
+  -h, --help[=true|false]    help for enable
       --log-level string     Log level (debug, info, warn, error)
       --server-name string   Name for the MCP server (default: derived from executable name)
 ```

@@ -13,7 +13,7 @@ Force stop service containers
 
 ### Flags:
 ```
-  -h, --help   help for kill
+  -h, --help[=true|false]   help for kill
 ```
 
 ### Compose flags:
@@ -27,8 +27,8 @@ Force stop service containers
 
 ### Compose kill flags:
 ```
-      --remove-orphans   Remove containers for services not defined in the Compose file
-  -s, --signal string    SIGNAL to send to the container (default &quot;\&quot;SIGKILL\&quot;&quot;)
+      --remove-orphans[=true|false]   Remove containers for services not defined in the Compose file
+  -s, --signal string                 SIGNAL to send to the container (default &quot;\&quot;SIGKILL\&quot;&quot;)
 ```
 
 ### Global Flags:

@@ -260,7 +260,7 @@ func genConfigMapSubCommand(yamlInfo *genYAMLCommand) *cobra.Command {
 	fs.StringVar(&info.ManagerNamespace, "manager-namespace", "ambassador",
 		`The traffic-manager namespace`)
 	fs.TextVar(&info.LogLevel, "loglevel", slog.LevelInfo,
-		`The loglevel for the generated traffic-agent sidecar`)
+		"The log `level` for the generated traffic-agent sidecar")
 	fs.AddFlagSet(kubeFlags)
 	return cmd
 }

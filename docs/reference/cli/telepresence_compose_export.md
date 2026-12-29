@@ -13,7 +13,7 @@ Export a service container's filesystem as a tar archive
 
 ### Flags:
 ```
-  -h, --help   help for export
+  -h, --help[=true|false]   help for export
 ```
 
 ### Compose flags:

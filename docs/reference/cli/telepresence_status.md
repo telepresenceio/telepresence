@@ -13,8 +13,8 @@ Show connectivity status
 
 ### Flags:
 ```
-  -h, --help           help for status
-      --multi-daemon   always use multi-daemon output format, even if there's only one daemon connected
+  -h, --help[=true|false]           help for status
+      --multi-daemon[=true|false]   always use multi-daemon output format, even if there's only one daemon connected
 ```
 
 ### Global Flags:

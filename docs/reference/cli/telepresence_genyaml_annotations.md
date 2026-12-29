@@ -17,9 +17,9 @@ Generate YAML for the pod template metadata annotations. See genyaml for more in
 
 ### Flags:
 ```
-  -a, --agent string    Path to the yaml containing the generated agent config
-  -h, --help            help for annotations
-  -o, --output string   Path to the file to place the output in. Defaults to '-' which means stdout. (default &quot;-&quot;)
+  -a, --agent string        Path to the yaml containing the generated agent config
+  -h, --help[=true|false]   help for annotations
+  -o, --output string       Path to the file to place the output in. Defaults to '-' which means stdout. (default &quot;-&quot;)
 ```
 
 ### Global Flags:

@@ -13,7 +13,7 @@ List running compose projects
 
 ### Flags:
 ```
-  -h, --help   help for ls
+  -h, --help[=true|false]   help for ls
 ```
 
 ### Compose flags:
@@ -27,10 +27,10 @@ List running compose projects
 
 ### Compose ls flags:
 ```
-  -a, --all             Show all stopped Compose projects
-      --filter string   Filter output based on conditions provided
-      --format string   Format the output. Values: [table | json] (default &quot;table&quot;)
-  -q, --quiet           Only display project names
+  -a, --all[=true|false]     Show all stopped Compose projects
+      --filter string        Filter output based on conditions provided
+      --format string        Format the output. Values: [table | json] (default &quot;table&quot;)
+  -q, --quiet[=true|false]   Only display project names
 ```
 
 ### Global Flags:

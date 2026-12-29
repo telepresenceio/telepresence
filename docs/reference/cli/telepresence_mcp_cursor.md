@@ -24,7 +24,7 @@ Manage MCP server configuration for Cursor
 
 ### Flags:
 ```
-  -h, --help   help for cursor
+  -h, --help[=true|false]   help for cursor
 ```
 
 ### Global Flags:

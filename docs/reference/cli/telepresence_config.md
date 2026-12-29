@@ -18,7 +18,7 @@ Telepresence configuration commands
 
 ### Flags:
 ```
-  -h, --help   help for config
+  -h, --help[=true|false]   help for config
 ```
 
 ### Global Flags:

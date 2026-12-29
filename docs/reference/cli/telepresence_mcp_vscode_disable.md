@@ -17,10 +17,10 @@ Remove this application from VSCode MCP servers
 
 ### Flags:
 ```
-      --config-path string   Path to VSCode config file
-  -h, --help                 help for disable
-      --server-name string   Name of the MCP server to remove (default: derived from executable name)
-      --workspace            Remove from workspace settings (.vscode/mcp.json) instead of user settings
+      --config-path string       Path to VSCode config file
+  -h, --help[=true|false]        help for disable
+      --server-name string       Name of the MCP server to remove (default: derived from executable name)
+      --workspace[=true|false]   Remove from workspace settings (.vscode/mcp.json) instead of user settings
 ```
 
 ### Global Flags:

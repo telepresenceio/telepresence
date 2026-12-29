@@ -17,10 +17,10 @@ Start HTTP server to expose CLI commands to AI assistants
 
 ### Flags:
 ```
-  -h, --help               help for stream
-      --host string        host to listen on
-      --log-level string   Log level (debug, info, warn, error)
-      --port int           port number to listen on (default 8080)
+  -h, --help[=true|false]   help for stream
+      --host string         host to listen on
+      --log-level string    Log level (debug, info, warn, error)
+      --port int            port number to listen on (default 8080)
 ```
 
 ### Global Flags:

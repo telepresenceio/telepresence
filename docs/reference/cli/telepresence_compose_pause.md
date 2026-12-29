@@ -13,7 +13,7 @@ Pause services
 
 ### Flags:
 ```
-  -h, --help   help for pause
+  -h, --help[=true|false]   help for pause
 ```
 
 ### Compose flags:

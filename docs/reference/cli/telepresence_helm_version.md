@@ -13,7 +13,7 @@ Print the version of the Helm client
 
 ### Flags:
 ```
-  -h, --help   help for version
+  -h, --help[=true|false]   help for version
 ```
 
 ### Global Flags:

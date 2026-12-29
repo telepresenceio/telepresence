@@ -24,7 +24,7 @@ Manage MCP server configuration for Claude Desktop
 
 ### Flags:
 ```
-  -h, --help   help for claude
+  -h, --help[=true|false]   help for claude
 ```
 
 ### Global Flags:

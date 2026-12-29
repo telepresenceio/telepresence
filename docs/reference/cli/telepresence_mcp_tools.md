@@ -17,8 +17,8 @@ Export available MCP tools to mcp-tools.json for inspection
 
 ### Flags:
 ```
-  -h, --help               help for tools
-      --log-level string   Log level (debug, info, warn, error)
+  -h, --help[=true|false]   help for tools
+      --log-level string    Log level (debug, info, warn, error)
 ```
 
 ### Global Flags:

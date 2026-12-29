@@ -19,7 +19,7 @@ Check that an identity holds the RBAC that installing or using Telepresence need
 
 ### Flags:
 ```
-  -h, --help   help for verify
+  -h, --help[=true|false]   help for verify
 ```
 
 ### Global Flags:

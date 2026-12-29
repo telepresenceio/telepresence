@@ -18,7 +18,7 @@ Remove this application from Claude Desktop MCP servers
 ### Flags:
 ```
       --config-path string   Path to Claude config file
-  -h, --help                 help for disable
+  -h, --help[=true|false]    help for disable
       --server-name string   Name of the MCP server to remove (default: derived from executable name)
 ```
 

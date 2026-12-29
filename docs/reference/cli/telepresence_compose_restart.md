@@ -13,7 +13,7 @@ Restart service containers
 
 ### Flags:
 ```
-  -h, --help   help for restart
+  -h, --help[=true|false]   help for restart
 ```
 
 ### Compose flags:
@@ -27,8 +27,8 @@ Restart service containers
 
 ### Compose restart flags:
 ```
-      --no-deps       Don't restart dependent services
-  -t, --timeout int   Specify a shutdown timeout in seconds
+      --no-deps[=true|false]   Don't restart dependent services
+  -t, --timeout int            Specify a shutdown timeout in seconds
 ```
 
 ### Global Flags:

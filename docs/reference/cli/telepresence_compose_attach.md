@@ -13,7 +13,7 @@ Attach local standard input, output, and error streams to a service's running co
 
 ### Flags:
 ```
-  -h, --help   help for attach
+  -h, --help[=true|false]   help for attach
 ```
 
 ### Compose flags:
@@ -27,10 +27,10 @@ Attach local standard input, output, and error streams to a service's running co
 
 ### Compose attach flags:
 ```
-      --detach-keys string   Override the key sequence for detaching from a container.
-      --index int            index of the container if service has multiple replicas.
-      --no-stdin             Do not attach STDIN
-      --sig-proxy            Proxy all received signals to the process (default true)
+      --detach-keys string       Override the key sequence for detaching from a container.
+      --index int                index of the container if service has multiple replicas.
+      --no-stdin[=true|false]    Do not attach STDIN
+      --sig-proxy[=true|false]   Proxy all received signals to the process (default true)
 ```
 
 ### Global Flags:
