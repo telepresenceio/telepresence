@@ -13,9 +13,9 @@ import (
 )
 
 // TestConfigForFlattensIntercepts verifies the sidecar -> Config translation:
-// every container's port-unique intercepts are flattened into one list,
-// numeric target ports record the proxy port, symbolic ones don't, and the
-// mesh-dial subnets are carried over unchanged.
+// the port-unique intercepts of containers with the default replace policy are
+// flattened into one list, numeric target ports record the proxy port,
+// symbolic ones don't, and the mesh-dial subnets are carried over unchanged.
 func TestConfigForFlattensIntercepts(t *testing.T) {
 	podIP := netip.MustParseAddr("10.129.70.53")
 	owner := OwnerMatch{UseGID: true, ID: 7439}

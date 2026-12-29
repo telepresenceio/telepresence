@@ -111,20 +111,22 @@ func workloadKey(ns string, tpl workloads.Template) string {
 		for j, k := range ceKeys {
 			ce[j] = fmt.Sprintf("%s=%s", k, c.Env[k])
 		}
-		extraContainers[i] = fmt.Sprintf("%s:%d:%s:%s,%s,%s,%s",
+		extraContainers[i] = fmt.Sprintf("%s:%d:%s:%s,%s,%s,%s:%s:%t",
 			c.Name, c.Port, strings.Join(ce, ","),
-			c.ConfigVolume.Name, c.ConfigVolume.Key, c.ConfigVolume.Content, c.ConfigVolume.MountPath)
+			c.ConfigVolume.Name, c.ConfigVolume.Key, c.ConfigVolume.Content, c.ConfigVolume.MountPath,
+			c.ServicePort, c.ReadinessProbe)
 	}
 	return fmt.Sprintf("workload|%s|%s|%s|%d|%s|%s|headless=%t|noservice=%t|udp=%t|extra=%s|annotations=%s|"+
 		"resources=%s,%s,%s,%s|appprotocol=%s|configvolume=%s,%s,%s,%s|env=%s|extracontainers=%s|"+
-		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d",
+		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d|numerictargetport=%t",
 		ns, tpl.Name, tpl.Kind, tpl.Replicas, tpl.Image, tpl.SvcName,
 		tpl.Headless, tpl.NoService, tpl.UDP, strings.Join(extra, ","), strings.Join(annos, ","),
 		tpl.Resources.Requests.CPU, tpl.Resources.Requests.Memory,
 		tpl.Resources.Limits.CPU, tpl.Resources.Limits.Memory, tpl.AppProtocol,
 		tpl.ConfigVolume.Name, tpl.ConfigVolume.Key, tpl.ConfigVolume.Content, tpl.ConfigVolume.MountPath,
 		strings.Join(env, ","), strings.Join(extraContainers, ";"),
-		tpl.MaxUnavailable, tpl.MinAvailable, tpl.ReadyDelaySeconds, tpl.InitDelaySeconds)
+		tpl.MaxUnavailable, tpl.MinAvailable, tpl.ReadyDelaySeconds, tpl.InitDelaySeconds,
+		tpl.NumericTargetPort)
 }
 
 func provisionWorkload(e Env, ns string, tpl workloads.Template) (*Workload, error) {

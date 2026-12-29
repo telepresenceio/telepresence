@@ -218,6 +218,35 @@ func TestRender_ExtraContainers(t *testing.T) {
 	}
 }
 
+// TestRender_NumericServicePorts checks that NumericTargetPort and an
+// ExtraContainer's ServicePort render Service ports with numeric targetPorts,
+// and that ReadinessProbe probes the ExtraContainer's port.
+func TestRender_NumericServicePorts(t *testing.T) {
+	tpl := Echo("numeric-echo")
+	tpl.NumericTargetPort = true
+	tpl.ExtraContainers = []ExtraContainer{{Name: "backend", Port: 9090, ServicePort: "backend", ReadinessProbe: true}}
+	docs := renderDocs(t, tpl, "rtest-ns")
+
+	spec, _ := workloadDoc(t, docs, "Service")["spec"].(map[string]any)
+	ports, _ := spec["ports"].([]any)
+	if len(ports) != 2 {
+		t.Fatalf("len(service ports) = %d, want 2: %v", len(ports), ports)
+	}
+	for i, want := range []float64{8080, 9090} {
+		p, _ := ports[i].(map[string]any)
+		if p["port"] != want || p["targetPort"] != want {
+			t.Fatalf("service port %d = %v, want port and targetPort %v", i, p, want)
+		}
+	}
+
+	backend, _ := containers(t, workloadDoc(t, docs, "Deployment"))[1].(map[string]any)
+	probe, _ := backend["readinessProbe"].(map[string]any)
+	httpGet, _ := probe["httpGet"].(map[string]any)
+	if httpGet["port"] != float64(9090) {
+		t.Fatalf("backend readinessProbe = %v, want httpGet on 9090", probe)
+	}
+}
+
 // envHas reports whether env (a decoded container env list) declares name
 // with value.
 func envHas(env []any, name, value string) bool {

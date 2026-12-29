@@ -8,6 +8,12 @@
 The root daemon accepted a connect request without session information and could then stop with an error. It now refuses such a request.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[A replaced container's port works when another container is intercepted](https://github.com/telepresenceio/telepresence/issues/4437)</div></div>
+<div style="margin-left: 15px">
+
+When a pod had two containers whose Service ports both used a numeric <code>targetPort</code>, replacing one container made its port refuse connections. After the replace ended, the restored container never received traffic and the pod stayed not Ready. The traffic-agent now redirects only the ports of containers that it intercepts.
+</div>
+
 ## Version 2.35.1 <span style="font-size: 16px;">(December 25)</span>
 ## <div style="display:flex;"><img src="images/security.png" alt="security" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">The agent-injector answers only for pods that belong to the workload</div></div>
 <div style="margin-left: 15px">
