@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/v2/cmd/traffic/cmd/agent/quicserver"
@@ -112,11 +112,11 @@ func refreshQuicAgentListenerWithRetry(
 	},
 	attemptTimeout, retryInterval time.Duration,
 ) {
-	_ = backoff.Retry(func() error {
+	_, _ = backoff.Retry(retryCtx, func() (struct{}, error) {
 		fetchCtx, cancel := context.WithTimeout(retryCtx, attemptTimeout)
 		defer cancel()
-		return s.RefreshQuicAgentListener(processCtx, fetchCtx)
-	}, backoff.WithContext(quicAgentCertBackOff(retryInterval), retryCtx))
+		return struct{}{}, s.RefreshQuicAgentListener(processCtx, fetchCtx)
+	}, backoff.WithBackOff(quicAgentCertBackOff(retryInterval)), backoff.WithMaxElapsedTime(0))
 }
 
 // quicAgentCertRefresher starts a retried fetch for every value received on
@@ -153,11 +153,10 @@ func quicAgentCertRefresher(
 }
 
 func quicAgentCertBackOff(initialInterval time.Duration) backoff.BackOff {
-	return backoff.NewExponentialBackOff(
-		backoff.WithInitialInterval(initialInterval),
-		backoff.WithMaxInterval(30*time.Second),
-		backoff.WithMaxElapsedTime(0),
-	)
+	b := backoff.NewExponentialBackOff()
+	b.InitialInterval = initialInterval
+	b.MaxInterval = 30 * time.Second
+	return b
 }
 
 // quicPortFromEnv reads AGENT_QUIC_PORT, returning ok == false when it is unset,

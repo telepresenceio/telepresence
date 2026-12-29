@@ -9,12 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/go-fuseftp/pkg/fs"
 	"github.com/telepresenceio/go-fuseftp/rpc"
 	"github.com/telepresenceio/telepresence/v2/pkg/agentconfig"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 )
 
@@ -61,17 +62,14 @@ func (m *ftpMounter) Start(ctx context.Context, workload, container, clientMount
 
 		// The dial may lose a race against the routing of a just-created pod's IP, so
 		// dial errors are retried until the intercept timeout expires.
-		var ftpClient fs.FTPClient
 		bc := backoff.NewExponentialBackOff()
 		bc.InitialInterval = 100 * time.Millisecond
 		bc.MaxInterval = 3 * time.Second
-		bc.MaxElapsedTime = cfg.Timeouts().Get(client.TimeoutIntercept)
 		var token string
 		if m.tokenProvider != nil {
 			token = m.tokenProvider()
 		}
-		err := backoff.Retry(func() error {
-			var err error
+		ftpClient, err := backoff.Retry(ctx, func() (ftpClient fs.FTPClient, err error) {
 			readTimeout := cfg.Timeouts().Get(client.TimeoutFtpReadWrite)
 			if token != "" {
 				// Username is deliberately "anonymous": an old agent's FTP server only
@@ -84,10 +82,10 @@ func (m *ftpMounter) Start(ctx context.Context, workload, container, clientMount
 			if err != nil {
 				clog.Debugf(ctx, "FTP connection to %s failed (%v), retrying", podAddrPort, err)
 			}
-			return err
-		}, backoff.WithContext(bc, ctx))
+			return ftpClient, err
+		}, backoff.WithBackOff(bc), backoff.WithMaxElapsedTime(cfg.Timeouts().Get(client.TimeoutIntercept)))
 		if err != nil {
-			return err
+			return backoffutil.LastError(ctx, err)
 		}
 		host := fs.NewHost(ftpClient, clientMountPoint)
 		if err := host.Start(ctx, 5*time.Second); err != nil {

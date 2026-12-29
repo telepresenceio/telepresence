@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/puzpuzpuz/xsync/v4"
 	core "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
@@ -24,6 +24,7 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/agentconfig"
 	"github.com/telepresenceio/telepresence/v2/pkg/agentmap"
 	"github.com/telepresenceio/telepresence/v2/pkg/annotation"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/errcat"
 	"github.com/telepresenceio/telepresence/v2/pkg/informer"
 	"github.com/telepresenceio/telepresence/v2/pkg/k8sapi"
@@ -542,16 +543,14 @@ func generateWithRetry(ctx context.Context, wl k8sapi.Workload) (*agentconfig.Si
 	if err != nil {
 		return nil, err
 	}
-	var ac *agentconfig.Sidecar
-	err = backoff.Retry(func() error {
-		var genErr error
-		ac, genErr = gc.Generate(ctx, wl, nil)
-		if genErr != nil && errcat.GetCategory(genErr) == errcat.User {
-			return backoff.Permanent(genErr)
+	ac, err := backoff.Retry(ctx, func() (*agentconfig.Sidecar, error) {
+		ac, err := gc.Generate(ctx, wl, nil)
+		if err != nil && errcat.GetCategory(err) == errcat.User {
+			err = backoff.Permanent(err)
 		}
-		return genErr
-	}, backoff.WithContext(backoff.WithMaxRetries(backoff.NewConstantBackOff(200*time.Millisecond), 10), ctx))
-	return ac, err
+		return ac, err
+	}, backoff.WithBackOff(backoff.NewConstantBackOff(200*time.Millisecond)), backoff.WithMaxTries(11), backoff.WithMaxElapsedTime(0))
+	return ac, backoffutil.LastError(ctx, err)
 }
 
 func whereWeWatch(ns string) string {

@@ -16,12 +16,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/fsnotify/fsnotify"
 	"golang.org/x/net/http2"
 	core "k8s.io/api/core/v1"
 
 	"github.com/telepresenceio/clog"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/forwarder"
 )
 
@@ -161,16 +162,15 @@ func (p *portConfig) probeTLSWithLock(ctx context.Context) bool {
 	addr := p.target
 	clog.Debugf(ctx, "Probing port %d for TLS and HTTP/2 support (dialing %s)", port, addr)
 	bc := backoff.NewExponentialBackOff()
-	bc.MaxElapsedTime = p.upstreamProbeTimeout
 	bc.MaxInterval = 300 * time.Millisecond
 	bc.InitialInterval = 100 * time.Millisecond
-	err := backoff.Retry(func() error {
+	_, err := backoff.Retry(ctx, func() (struct{}, error) {
 		ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 		defer cancel()
 		conn, err := p.dial(ctx)
 		if err != nil {
 			clog.Debugf(ctx, "Unable to dial %s: %v", addr, err)
-			return err
+			return struct{}{}, err
 		}
 		defer conn.Close()
 
@@ -190,10 +190,10 @@ func (p *portConfig) probeTLSWithLock(ctx context.Context) bool {
 			}
 			p.setHTTP2(ctx, state)
 		}
-		return nil
-	}, backoff.WithContext(bc, ctx))
+		return struct{}{}, nil
+	}, backoff.WithBackOff(bc), backoff.WithMaxElapsedTime(p.upstreamProbeTimeout))
 	if err != nil {
-		p.probeWarning(ctx, "TLS and HTTP/2", err)
+		p.probeWarning(ctx, "TLS and HTTP/2", backoffutil.LastError(ctx, err))
 		// The target never became reachable within the retry budget. Cache a
 		// negative result so that every subsequent request on this port doesn't
 		// re-run the same retry budget: UseTLS/UseHTTP2 short-circuit once TLS
@@ -235,19 +235,15 @@ func (p *portConfig) probeHTTP2ClearTextWithLock(ctx context.Context) bool {
 	}
 	clog.Debugf(ctx, "Probing port %d for HTTP/2 clear-text support (dialing %s)", p.port, p.target)
 	bc := backoff.NewExponentialBackOff()
-	bc.MaxElapsedTime = p.upstreamProbeTimeout
 	bc.MaxInterval = 300 * time.Millisecond
 	bc.InitialInterval = 100 * time.Millisecond
-	var conn net.Conn
-	err := backoff.Retry(func() error {
+	conn, err := backoff.Retry(ctx, func() (net.Conn, error) {
 		dialCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 		defer cancel()
-		var err error
-		conn, err = p.dial(dialCtx)
-		return err
-	}, backoff.WithContext(bc, ctx))
+		return p.dial(dialCtx)
+	}, backoff.WithBackOff(bc), backoff.WithMaxElapsedTime(p.upstreamProbeTimeout))
 	if err != nil {
-		p.probeWarning(ctx, "HTTP/2 cleartext", err)
+		p.probeWarning(ctx, "HTTP/2 cleartext", backoffutil.LastError(ctx, err))
 		return false
 	}
 	defer conn.Close()

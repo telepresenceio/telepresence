@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -43,6 +44,20 @@ func TestWatchWithRetry_RetriesByDefault(t *testing.T) {
 		sp, func(*emptypb.Empty) error { return nil }, nil)
 	require.NoError(t, err) // a canceled context ends the retry with a nil error
 	require.GreaterOrEqual(t, calls, 3, "without a permanent code the error is retried")
+}
+
+// A context cancelled with a cause, as a session disconnect does, ends the watch with a nil error.
+// A cluster cannot force the cancellation to hit the retry wait reliably.
+func TestWatchWithRetry_CancelledWithCause(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	sp := func(context.Context) (grpc.ServerStreamingClient[emptypb.Empty], error) {
+		cancel(errors.New("disconnect request"))
+		return nil, status.Error(codes.Unavailable, "transient")
+	}
+	err := WatchWithRetry(ctx, "test", time.Millisecond,
+		sp, func(*emptypb.Empty) error { return nil }, nil)
+	require.NoError(t, err)
 }
 
 // A panicking handler must restart the watch, so that repair can fetch a fresh snapshot.

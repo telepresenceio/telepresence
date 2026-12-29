@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/puzpuzpuz/xsync/v4"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -217,13 +217,10 @@ func (s *state) CreateClientStream(ctx context.Context, _ tunnel.Tag, sessionID 
 	if waitTimeout < 5*time.Second {
 		waitTimeout = 5 * time.Second
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, waitTimeout)
-	defer cancel()
-
 	// A retry is needed here because what actually happens is that the dial watcher channel drCh is inserted when the
 	// client calls WatchDial. That call arrives only after the client received confirmation that it is intercepting
 	// this agent, and some latency is to be expected.
-	err := backoff.Retry(func() error {
+	_, err := backoff.Retry(ctx, func() (struct{}, error) {
 		var ok bool
 		drCh, ok = s.dialWatchers.Load(sessionID)
 		if ok {
@@ -237,12 +234,14 @@ func (s *state) CreateClientStream(ctx context.Context, _ tunnel.Tag, sessionID 
 				}, false
 			})
 			stCh = aw.streamCh
-			return nil
+			return struct{}{}, nil
 		}
-		return noWatcherErr
-	}, backoff.WithContext(backoff.NewConstantBackOff(20*time.Millisecond), waitCtx))
+		return struct{}{}, noWatcherErr
+	}, backoff.WithBackOff(backoff.NewConstantBackOff(20*time.Millisecond)), backoff.WithMaxElapsedTime(waitTimeout))
 	if err != nil {
-		if waitCtx.Err() == context.DeadlineExceeded {
+		if ctx.Err() == context.Canceled {
+			err = ctx.Err()
+		} else {
 			err = noWatcherErr
 		}
 		clog.Warnf(ctx, "unable to create tunnel to client %s for id %s after %s: %v", sessionID, id, time.Since(createStart).Round(time.Millisecond), err)

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/blang/semver/v4"
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
@@ -22,6 +22,7 @@ import (
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/rpc/v2/agent"
 	"github.com/telepresenceio/telepresence/rpc/v2/manager"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/portforward"
 	"github.com/telepresenceio/telepresence/v2/pkg/errcat"
@@ -164,20 +165,12 @@ func connectSequence(
 // exponential backoff bounded by dialCtx's remaining deadline: reached only
 // when discovery is forbidden, so a transient failure must not be fatal.
 func (kc *Cluster) connectKnownNameWithBackoff(dialCtx context.Context, pap *portforward.PodAddress) connectResult {
-	b := backoff.ExponentialBackOff{
-		InitialInterval:     500 * time.Millisecond,
-		RandomizationFactor: backoff.DefaultRandomizationFactor,
-		Multiplier:          backoff.DefaultMultiplier,
-		MaxInterval:         5 * time.Second,
-		Stop:                backoff.Stop,
-		Clock:               backoff.SystemClock,
-	}
-	b.Reset()
-	var res connectResult
-	err := backoff.Retry(func() error {
-		res = kc.connectToPod(dialCtx, pap)
-		return res.err
-	}, backoff.WithContext(&b, dialCtx))
+	b := backoff.NewExponentialBackOff()
+	b.MaxInterval = 5 * time.Second
+	res, err := backoff.Retry(dialCtx, func() (connectResult, error) {
+		res := kc.connectToPod(dialCtx, pap)
+		return res, res.err
+	}, backoff.WithBackOff(b), backoff.WithMaxElapsedTime(0))
 	if err != nil {
 		return connectResult{err: knownNameExhaustedError(pap.Name)}
 	}
@@ -396,21 +389,12 @@ func (kc *Cluster) dialGRPC(dialCtx context.Context, address string, extra ...gr
 func getVersion(ctx context.Context, gc versionAPI) (*manager.VersionInfo2, error) {
 	// At this point, we are connected to the traffic-manager. We use the shorter API timeout
 	tos := client.GetConfig(ctx).Timeouts()
-	b := backoff.ExponentialBackOff{
-		InitialInterval:     500 * time.Millisecond,
-		RandomizationFactor: backoff.DefaultRandomizationFactor,
-		Multiplier:          backoff.DefaultMultiplier,
-		MaxInterval:         2 * time.Second,
-		MaxElapsedTime:      tos.Get(client.TimeoutTrafficManagerAPI),
-		Stop:                backoff.Stop,
-		Clock:               backoff.SystemClock,
-	}
-	b.Reset()
-	var vi *manager.VersionInfo2
-	err := backoff.Retry(func() (err error) {
-		vi, err = gc.Version(ctx, &empty.Empty{})
-		return err
-	}, backoff.WithContext(&b, ctx))
+	b := backoff.NewExponentialBackOff()
+	b.MaxInterval = 2 * time.Second
+	vi, err := backoff.Retry(ctx, func() (*manager.VersionInfo2, error) {
+		return gc.Version(ctx, &empty.Empty{})
+	}, backoff.WithBackOff(b), backoff.WithMaxElapsedTime(tos.Get(client.TimeoutTrafficManagerAPI)))
+	err = backoffutil.LastError(ctx, err)
 	if err == nil {
 		clog.Infof(ctx, "Connected to %s %s", vi.Name, vi.Version)
 	}

@@ -8,12 +8,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/telepresenceio/clog"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 )
 
 // WatchWithRetry establishes a server-streaming RPC connection and handles streamed data using the provided handler, with support for automatic retries on failure.
@@ -36,7 +37,7 @@ func WatchWithRetry[T any](
 	permanentCodes ...codes.Code,
 ) error {
 	retryCount := 0
-	err := backoff.Retry(func() error {
+	watch := func() error {
 		if retryCount > 0 && repair != nil {
 			if err := repair(); err != nil {
 				return err
@@ -87,7 +88,11 @@ func WatchWithRetry[T any](
 				}
 			}
 		}
-	}, backoff.WithContext(backoff.NewConstantBackOff(retryInterval), ctx))
+	}
+	_, err := backoff.Retry(ctx, func() (struct{}, error) {
+		return struct{}{}, watch()
+	}, backoff.WithBackOff(backoff.NewConstantBackOff(retryInterval)), backoff.WithMaxElapsedTime(0))
+	err = backoffutil.LastError(ctx, err)
 	if errors.Is(err, context.Canceled) {
 		err = nil
 	}

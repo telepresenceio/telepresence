@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -30,6 +30,7 @@ import (
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/v2/pkg/authenticator/patcher"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/daemon"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/global"
@@ -213,20 +214,18 @@ func GetContainerInfo(ctx context.Context, cid string, network string) (*Contain
 
 	bo := backoff.NewExponentialBackOff()
 	bo.MaxInterval = 300 * time.Millisecond
-	bo.MaxElapsedTime = time.Second
-	var info *ContainerInfo
-	err = backoff.Retry(func() error {
+	info, err := backoff.Retry(ctx, func() (*ContainerInfo, error) {
 		ir, err := cli.ContainerInspect(ctx, cid, dockerClient.ContainerInspectOptions{})
 		if err != nil {
 			// The container in question no longer exists
-			return backoff.Permanent(err)
+			return nil, backoff.Permanent(err)
 		}
 		ci := ir.Container
 		var iPv4, iPv6 netip.Addr
 		if network != "" {
 			ns := ci.NetworkSettings
 			if ns == nil {
-				return errdefs.ErrNotFound
+				return nil, errdefs.ErrNotFound
 			}
 			tn, ok := ns.Networks[network]
 			if ok {
@@ -241,13 +240,12 @@ func GetContainerInfo(ctx context.Context, cid string, network string) (*Contain
 			}
 			if !iPv4.IsValid() && !iPv6.IsValid() {
 				// retry the operation if this happens
-				return fmt.Errorf("container %q has no IP address in network %q: %w", ci.Name, network, errdefs.ErrNotFound)
+				return nil, fmt.Errorf("container %q has no IP address in network %q: %w", ci.Name, network, errdefs.ErrNotFound)
 			}
 		}
-		info = &ContainerInfo{ID: ci.ID, Pid: ci.State.Pid, IPv4: iPv4, IPv6: iPv6, Name: ci.Name}
-		return nil
-	}, backoff.WithContext(bo, ctx))
-	return info, err
+		return &ContainerInfo{ID: ci.ID, Pid: ci.State.Pid, IPv4: iPv4, IPv6: iPv6, Name: ci.Name}, nil
+	}, backoff.WithBackOff(bo), backoff.WithMaxElapsedTime(time.Second))
+	return info, backoffutil.LastError(ctx, err)
 }
 
 func UseIPv6(ctx context.Context) (bool, error) {
@@ -764,15 +762,18 @@ func WaitForExit(ctx context.Context, cli *dockerClient.Client, id string, maxTi
 	}
 	stillRunning := fmt.Errorf("container %s is still running", id)
 	opts := dockerClient.ContainerListOptions{Filters: dockerClient.Filters{}.Add("id", id)}
-	return backoff.Retry(func() error {
+	bo := backoff.NewExponentialBackOff()
+	bo.InitialInterval = exitPollInterval
+	_, err := backoff.Retry(ctx, func() (struct{}, error) {
 		lst, err := cli.ContainerList(ctx, opts)
 		if err != nil {
 			err = backoff.Permanent(err)
 		} else if len(lst.Items) > 0 {
 			err = stillRunning
 		}
-		return err
-	}, backoff.WithContext(backoff.NewExponentialBackOff(backoff.WithInitialInterval(exitPollInterval), backoff.WithMaxElapsedTime(maxTime)), ctx))
+		return struct{}{}, err
+	}, backoff.WithBackOff(bo), backoff.WithMaxElapsedTime(maxTime))
+	return backoffutil.LastError(ctx, err)
 }
 
 func appendOSSpecificContainerOpts(ctx context.Context, opts []string) ([]string, error) {

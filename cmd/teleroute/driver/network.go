@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/docker/go-plugins-helpers/network"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -121,16 +121,15 @@ func (n *networkState) connectToDaemon(gateways []netip.Prefix) (err error) {
 	client := teleroute.NewTelerouteClient(n.clientConn)
 	rq := &teleroute.ConnectRequest{Pid: int64(n.pid), Gateways: gws}
 
-	var infoStream grpc.ServerStreamingClient[teleroute.Info]
-	err = backoff.Retry(func() error {
-		infoStream, err = client.Connect(n.ctx, rq)
+	infoStream, err := backoff.Retry(n.ctx, func() (grpc.ServerStreamingClient[teleroute.Info], error) {
+		stream, err := client.Connect(n.ctx, rq)
 		if status.Code(err) != codes.Unavailable {
 			err = backoff.Permanent(err)
 		}
-		return err
-	}, backoff.WithMaxRetries(backoff.NewConstantBackOff(50*time.Millisecond), 20))
+		return stream, err
+	}, backoff.WithBackOff(backoff.NewConstantBackOff(50*time.Millisecond)), backoff.WithMaxTries(21), backoff.WithMaxElapsedTime(0))
 	if err != nil {
-		return err
+		return backoff.LastError(err)
 	}
 
 	go func() {

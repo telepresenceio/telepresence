@@ -18,7 +18,7 @@ following Free and Open Source software:
     github.com/beorn7/perks                                                   v1.0.1                                MIT license
     github.com/blang/semver/v4                                                v4.0.0                                MIT license
     github.com/thallgren/env/v11 (modified from github.com/caarlos0/env/v11)  v11.0.0-20260107112108-5d5593a09332   MIT license
-    github.com/cenkalti/backoff/v4                                            v4.3.0                                MIT license
+    github.com/cenkalti/backoff/v7                                            v7.1.5                                MIT license
     github.com/cespare/xxhash/v2                                              v2.3.0                                MIT license
     github.com/chai2010/gettext-go                                            v1.0.3                                3-clause BSD license
     github.com/clipperhouse/uax29/v2                                          v2.7.0                                MIT license
