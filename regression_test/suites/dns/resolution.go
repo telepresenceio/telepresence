@@ -1,8 +1,12 @@
 package dns
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/managers"
@@ -21,6 +25,21 @@ import (
 type Resolution struct {
 	rt.Suite
 }
+
+// lateServiceTimeout is well under the 60 s lifetime of a found answer in the
+// root daemon's cache, and above the 5 s it keeps "no such name" plus the few
+// seconds of the cluster DNS's own negative cache.
+const lateServiceTimeout = 25 * time.Second
+
+const lateServiceManifest = `apiVersion: v1
+kind: Service
+metadata:
+  name: %[1]s
+  namespace: %[2]s
+spec:
+  ports:
+    - port: 80
+`
 
 func init() {
 	rt.Register(&Resolution{}, rt.InArea("dns"), rt.NeedsManager(managers.Default))
@@ -103,4 +122,41 @@ func (s *Resolution) Test_HeadlessPodSubdomain() {
 
 	url := fmt.Sprintf("http://%s-0.%s.%s:%d", wl.Name, wl.SvcName, wl.Namespace, wl.Port)
 	rt.RoutedToCluster(s.T(), url)
+}
+
+// Test_LateService proves a name that was looked up before its Service existed
+// resolves shortly after the Service is created.
+func (s *Resolution) Test_LateService() {
+	t := s.T()
+	ctx := s.Ctx()
+	r := s.R()
+	s.Connect()
+	ns := s.AppNamespace()
+
+	// A name that no earlier run has left in a DNS cache.
+	name := fmt.Sprintf("late-svc-%d", time.Now().UnixNano())
+	// The cluster DNS answers the fully qualified form itself. It may forward a
+	// shorter form to the host's resolver, which times out when the cluster
+	// runs on the workstation.
+	host := name + "." + ns + ".svc.cluster.local"
+	manifest := filepath.Join(r.ArtifactDir("manifests"), "dns-late-service.yaml")
+	s.Require().NoError(os.WriteFile(manifest, fmt.Appendf(nil, lateServiceManifest, name, ns), 0o644))
+
+	lctx, cancel := context.WithTimeout(ctx, lookupPollTimeout)
+	defer cancel()
+	_, err := net.DefaultResolver.LookupHost(lctx, host)
+	var dnsErr *net.DNSError
+	s.Require().True(errors.As(err, &dnsErr) && dnsErr.IsNotFound, "lookup of %s should fail with not found, got: %v", host, err)
+
+	t.Cleanup(func() {
+		if _, err := r.Kubectl(context.WithoutCancel(ctx), "", "delete", "--ignore-not-found", "-f", manifest); err != nil {
+			r.Infof("[rtest] Resolution: delete late service: %v", err)
+		}
+	})
+	_, err = r.Kubectl(ctx, "", "apply", "-f", manifest)
+	s.Require().NoError(err)
+
+	s.Require().Eventually(func() bool {
+		return lookupSucceeds(ctx, host)
+	}, lateServiceTimeout, lookupPollInterval, "%s did not resolve after its Service was created", host)
 }
