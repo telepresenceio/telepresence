@@ -1,6 +1,7 @@
 # Dependency upgrade for 2.36.0
 
-Status: for review. Nothing below is implemented except the gvisor part.
+Status: approved by Thomas on 2026-12-29, with the decisions below.
+Nothing is implemented yet except the gvisor part.
 
 ## Goal
 
@@ -26,9 +27,7 @@ Our own code is ready. With two stub methods in a local copy of Helm,
 the whole repository builds and vets against v0.38.0. So the move is a
 version bump once Helm releases support for it.
 
-## Decisions needed
-
-Each has my recommendation first.
+## Decisions
 
 ### D1. Helm wait strategy (decided: `watcher`)
 
@@ -50,80 +49,73 @@ default for `--wait`.
   acceptable. If the wider access needs documenting, the reason is
   Helm's watcher.
 
-### D2. Server-side apply
+### D2. Server-side apply (decided: Helm 4 default)
 
-Helm 4 uses server-side apply for new installs, and `auto` for
-upgrades. `auto` keeps the method of the existing release.
+New installs use server-side apply. Upgrades use `auto`, which keeps
+the method of the existing release, so a release that Helm 3 made
+stays on client-side apply.
 
-- **Recommended: off for install, `false` for upgrade.** This is the
-  Helm 3 behavior.
-- With it on, the installer role needs the `patch` verb for a fresh
-  install, the traffic-manager's own updates of its ConfigMap can
-  conflict with the next upgrade, and the field manager is named after
-  the executable.
+- A fresh install creates objects with an apply patch, so the installer
+  role from `rbac generate install` needs the `patch` verb.
+- The traffic-manager changes some chart objects while it runs. An
+  upgrade with server-side apply reports a conflict for a field that
+  another manager owns. The upgrade forces conflicts, so that the chart
+  wins for the fields it declares, as it did with Helm 3.
+- The field manager gets a fixed name, not the name of the executable.
 
-### D3. Kubernetes version for renders without a cluster
+### D3. Kubernetes version for renders without a cluster (decided: Helm 4 default)
 
-Helm 3 assumed 1.20. Helm 4 uses the linked client-go version, 1.37.
-`rbacgen.RenderChart` sets none.
+A render without a cluster assumes the Kubernetes version of the
+linked client-go, 1.37 today. Helm 3 assumed 1.20.
 
-A side-by-side render shows the effect: with Helm 4 the namespaced
-render drops the `services create` rule, because the chart adds it only
-below 1.33. The generated installer RBAC and the planned objects of
-`telepresence setup` come from this render. The unit and golden tests
-cannot see it, because Helm 4 reports 1.20 when it runs under
-`go test`.
+- `telepresence rbac generate` without a cluster no longer emits rules
+  that the chart adds only for old clusters. Today that is the
+  `services create` rule, which the chart adds below 1.33.
+- Helm 4 reports 1.20 when it runs under `go test`. The tests must see
+  what the binary sees, so the test setup states the version that the
+  binary would use.
 
-- **Recommended: set 1.20 explicitly** in `RenderChart` and in lint.
-  The output stays what it is today.
-
-### D4. Helm log levels
+### D4. Helm log levels (decided)
 
 Helm 4 logs through `slog` with levels, and most progress lines are at
 debug. Today the client logs every Helm line at info.
 
-- **Recommended: pass our `clog` handler to Helm as it is** and accept
-  that the Helm progress lines move to debug. This is the one real
-  simplification that Helm 4 gives us: our log adapter goes away.
-- Alternative: a small handler that raises Helm's debug lines to info.
-  It keeps today's log content and adds code.
+Decided: our `clog` handler goes to Helm as it is, and the Helm
+progress lines move to debug. Our log adapter goes away.
 
-### D5. Uninstall reports what it skipped
+### D5. Uninstall reports what it skipped (decided)
 
 Helm 4 skips resources that it cannot show the release owns. No option
 turns that off. The list is in the response, which we discard today.
 
-- **Recommended: print the skipped resources as a warning** after
-  `telepresence helm uninstall`.
+Decided: `telepresence helm uninstall` prints the skipped resources as
+a warning.
 
-### D6. One pull request or two
+### D6. One pull request (decided)
 
-- **Recommended: one branch, `thallgren/deps-2.36.0`,** with the two
-  gvisor commits first and then one commit per dependency. A CI run
-  takes about 50 minutes, and the parts do not depend on each other
-  for review.
-- Alternative: open the gvisor pull request now, since it is ready, and
-  the rest afterwards.
+One branch, `thallgren/deps-2.36.0`, with the two gvisor commits first
+and then one commit per dependency.
 
-### D7. Cleanups that the new versions did not cause
+### D7. Cleanups that the new versions did not cause (decided: all)
 
-Found during the research. All could have been done before.
-
-| Cleanup | Recommendation |
-|---|---|
-| `pullCoreChart` can use `loader.LoadFile` | Include, the lines are ported anyway |
-| One helper for the repeated release type assertion | Include, new with Helm 4 |
-| `AddStaticNeighbor` and `RemoveNeighbor` in `pkg/vif` have had no caller since they were added | Include |
-| `getHelmRelease` could use `action.NewGet` | Leave, it differs for superseded revisions |
-| Three hand-written retry loops in `pkg/client/userd/trafficmgr`, one ignores cancellation while it sleeps | Leave for a separate change |
+- `pullCoreChart` uses `loader.LoadFile`.
+- One helper for the repeated release type assertion.
+- `AddStaticNeighbor` and `RemoveNeighbor` in `pkg/vif` go. They have
+  had no caller since they were added.
+- `getHelmRelease` uses `action.NewGet`. It must still treat a release
+  whose last revision is superseded or unknown as it does today.
+- The three hand-written retry loops in `pkg/client/userd/trafficmgr`
+  use backoff. One of them ignores cancellation while it sleeps today.
 
 ### D8. Changelog entries for 2.36.0
 
-- **Recommended: three entries** in a new 2.36.0 block.
-  1. Bugfix: closing the VIF on Linux could hang.
-  2. Change: Telepresence uses Helm 4. It names the quieter Helm
-     logging and the uninstall warning.
-  3. Change: help for boolean flags shows `[=true|false]`.
+Decided: three entries in a new 2.36.0 block.
+
+1. Bugfix: closing the VIF on Linux could hang.
+2. Change: Telepresence uses Helm 4. It names the watcher and the
+   access it needs, server-side apply, the quieter Helm logging and
+   the uninstall warning.
+3. Change: help for boolean flags shows `[=true|false]`.
 
 ## Work items
 
@@ -188,14 +180,16 @@ Simplifications:
 ### 4. Helm 4.3.3
 
 Starts from the trial port, which builds and has no hacks. It made
-three choices silently. D1 confirms one of them and D2 and D3 replace
-the others.
+three choices silently, and D1 to D3 confirm them. What it left out is
+the consequences: the installer role, the forced conflicts on upgrade
+and the version that the tests see.
 
 - Import moves, the `Releaser` type assertion, `RollbackOnFailure`,
   `DryRunStrategy`, `NewPull`.
 - D1 to D5 as decided.
 - `rbacgen.HelmInstallSet` grants `list` and `watch` for what the
-  watcher reads, and the `setup` checks follow.
+  watcher reads and `patch` for server-side apply, and the `setup`
+  checks follow.
 - The watcher gets our context (`kube.WithWaitContext`), so that it
   stops when the Helm run is cancelled.
 - The two make files that read the Helm version from the module path.
@@ -219,8 +213,9 @@ A new 2.36.0 block with `date: (TBD)`, then `make generate` and
 - **Compatibility subset in both directions** against 2.35.2: the new
   client upgrades a release that Helm 3 made, and the released client
   meets a release that Helm 4 made.
-- **New regression assertion:** the namespaced render of
-  `rbac generate` contains the `services create` rule.
+- **Server-side apply:** an upgrade of a release that the new client
+  installed must pass after the traffic-manager has changed its own
+  objects.
 - **Unit tests** only where a cluster cannot force the case: the
   cobraparser expression, and the watcher's return value when its
   context is cancelled with a cause.
