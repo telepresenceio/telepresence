@@ -56,6 +56,12 @@ items:
           discarded and then wait forever, so the root daemon never finished
           the disconnect. The device now waits for its readers before it
           discards the signal.
+      - type: bugfix
+        title: The traffic-manager can write its ConfigMap in an install with a static namespace list
+        body: >-
+          With a static <code>namespaces</code> list, the Role of the traffic-manager did not let it patch or update its own
+          <code>traffic-manager</code> ConfigMap. The agent state that <code>agent.maxIdleTime</code> relies on was never
+          saved, and commands written by <code>telepresence revoke</code> were never removed after they ran.
   - version: 2.35.2
     date: 2026-12-29
     notes:

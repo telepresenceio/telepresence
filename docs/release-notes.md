@@ -20,6 +20,12 @@ The help text and the CLI reference now show a boolean flag as <code>--flag[=tru
 When a session ended on Linux, a reader of the virtual network interface could start a new read after its stop signal was discarded and then wait forever, so the root daemon never finished the disconnect. The device now waits for its readers before it discards the signal.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">The traffic-manager can write its ConfigMap in an install with a static namespace list</div></div>
+<div style="margin-left: 15px">
+
+With a static <code>namespaces</code> list, the Role of the traffic-manager did not let it patch or update its own <code>traffic-manager</code> ConfigMap. The agent state that <code>agent.maxIdleTime</code> relies on was never saved, and commands written by <code>telepresence revoke</code> were never removed after they ran.
+</div>
+
 ## Version 2.35.2 <span style="font-size: 16px;">(December 29)</span>
 ## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">The root daemon refuses a connect request that names no session</div></div>
 <div style="margin-left: 15px">
