@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
+	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	yamlutil "k8s.io/apimachinery/pkg/util/yaml"
@@ -65,16 +65,25 @@ func RenderChart(ctx context.Context, namespace string, values *helm.Values) (*R
 		return nil, err
 	}
 	install := action.NewInstall(&action.Configuration{})
-	install.DryRun = true
-	install.ClientOnly = true
+	install.DryRunStrategy = action.DryRunClient
 	install.ReleaseName = ReleaseName
 	install.Namespace = namespace
+
+	caps, err := helm.DefaultCapabilities()
+	if err != nil {
+		return nil, err
+	}
+	install.KubeVersion = &caps.KubeVersion
 
 	valuesMap, err := values.ToMap()
 	if err != nil {
 		return nil, err
 	}
-	rel, err := install.RunWithContext(ctx, chrt, valuesMap)
+	releaser, err := install.RunWithContext(ctx, chrt, valuesMap)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := helm.AsRelease(releaser)
 	if err != nil {
 		return nil, err
 	}

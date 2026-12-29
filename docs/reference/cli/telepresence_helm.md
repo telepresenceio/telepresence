@@ -22,7 +22,7 @@ Helm commands using the embedded Telepresence Helm chart.
 
 ### Flags:
 ```
-  -h, --help   help for helm
+  -h, --help[=true|false]   help for helm
 ```
 
 ### Global Flags:

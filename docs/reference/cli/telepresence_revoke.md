@@ -18,7 +18,7 @@ requires RBAC permissions to modify the &quot;traffic-manager&quot; configmap.
 
 ### Flags:
 ```
-  -h, --help   help for revoke
+  -h, --help[=true|false]   help for revoke
 ```
 
 ### Global Flags:

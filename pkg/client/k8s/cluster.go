@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/blang/semver/v4"
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/grpc"
 	auth "k8s.io/api/authorization/v1"
 	core "k8s.io/api/core/v1"
@@ -29,6 +29,7 @@ import (
 	rpc "github.com/telepresenceio/telepresence/rpc/v2/connector"
 	"github.com/telepresenceio/telepresence/rpc/v2/manager"
 	"github.com/telepresenceio/telepresence/v2/pkg/agentconfig"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 	"github.com/telepresenceio/telepresence/v2/pkg/errcat"
 	"github.com/telepresenceio/telepresence/v2/pkg/grpc/watcher"
@@ -86,18 +87,16 @@ func (kc *Cluster) ActualNamespace(namespace string) string {
 func (kc *Cluster) check(c context.Context) error {
 	// The discover client is using context.TODO() so the timeout specified in our
 	// context has no effect.
-	var info *version.Info
 	dsc := k8sapi.GetK8sInterface(kc).Discovery()
-	err := backoff.Retry(func() (err error) {
-		if info, err = dsc.ServerVersion(); err != nil {
-			if !strings.Contains(err.Error(), "connection refused") {
-				err = backoff.Permanent(err)
-			}
+	info, err := backoff.Retry(c, func() (*version.Info, error) {
+		info, err := dsc.ServerVersion()
+		if err != nil && !strings.Contains(err.Error(), "connection refused") {
+			err = backoff.Permanent(err)
 		}
-		return err
-	}, backoff.WithContext(backoff.WithMaxRetries(backoff.NewConstantBackOff(400*time.Millisecond), 4), c))
+		return info, err
+	}, backoff.WithBackOff(backoff.NewConstantBackOff(400*time.Millisecond)), backoff.WithMaxTries(5), backoff.WithMaxElapsedTime(0))
 	if err != nil {
-		return kc.unreachableError(c, err)
+		return kc.unreachableError(c, backoffutil.LastError(c, err))
 	}
 	// Validate that the kubernetes server version is supported
 	clog.Infof(c, "Server version %s", info.GitVersion)

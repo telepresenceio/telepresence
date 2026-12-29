@@ -13,10 +13,10 @@ Temporarily change the log-level of the traffic-manager, traffic-agent, and user
 
 ### Flags:
 ```
-  -d, --duration duration   The time that the log-level will be in effect (0s means indefinitely) (default 30m0s)
-  -h, --help                help for loglevel
-  -l, --local-only          Only affect the user and root daemons
-  -r, --remote-only         Only affect the traffic-manager and traffic-agents
+  -d, --duration duration          The time that the log-level will be in effect (0s means indefinitely) (default 30m0s)
+  -h, --help[=true|false]          help for loglevel
+  -l, --local-only[=true|false]    Only affect the user and root daemons
+  -r, --remote-only[=true|false]   Only affect the traffic-manager and traffic-agents
 ```
 
 ### Global Flags:

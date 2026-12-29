@@ -13,7 +13,7 @@ Watch build context for service and rebuild/refresh containers when files are up
 
 ### Flags:
 ```
-  -h, --help   help for watch
+  -h, --help[=true|false]   help for watch
 ```
 
 ### Compose flags:
@@ -27,9 +27,9 @@ Watch build context for service and rebuild/refresh containers when files are up
 
 ### Compose watch flags:
 ```
-      --no-up   Do not build &amp; start services before watching
-      --prune   Prune dangling images on rebuild (default true)
-      --quiet   hide build output
+      --no-up[=true|false]   Do not build &amp; start services before watching
+      --prune[=true|false]   Prune dangling images on rebuild (default true)
+      --quiet[=true|false]   hide build output
 ```
 
 ### Global Flags:

@@ -13,7 +13,7 @@ Receive real time events from containers
 
 ### Flags:
 ```
-  -h, --help   help for events
+  -h, --help[=true|false]   help for events
 ```
 
 ### Compose flags:
@@ -27,9 +27,9 @@ Receive real time events from containers
 
 ### Compose events flags:
 ```
-      --json           Output events as a stream of json objects
-      --since string   Show all events created since timestamp
-      --until string   Stream events until this timestamp
+      --json[=true|false]   Output events as a stream of json objects
+      --since string        Show all events created since timestamp
+      --until string        Stream events until this timestamp
 ```
 
 ### Global Flags:

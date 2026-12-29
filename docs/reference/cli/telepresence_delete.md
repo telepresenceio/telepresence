@@ -21,8 +21,8 @@ connection is only disconnected if the manifest declares one.
 
 ### Flags:
 ```
-  -f, --filename string   The manifest file to delete. Use &quot;-&quot; to read from stdin
-  -h, --help              help for delete
+  -f, --filename string     The manifest file to delete. Use &quot;-&quot; to read from stdin
+  -h, --help[=true|false]   help for delete
 ```
 
 ### Global Flags:

@@ -13,7 +13,7 @@ Display the running processes
 
 ### Flags:
 ```
-  -h, --help   help for top
+  -h, --help[=true|false]   help for top
 ```
 
 ### Compose flags:

@@ -10,7 +10,7 @@ require (
 require (
 	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/caarlos0/env/v11 v11.4.2 // indirect
-	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
+	github.com/cenkalti/backoff/v7 v7.1.5 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -41,7 +41,7 @@ require (
 	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
-	gvisor.dev/gvisor v0.0.0-20261124190646-2bf06df5b1d5 // indirect
+	gvisor.dev/gvisor v0.0.0-20261229063520-e463131e9c46 // indirect
 	k8s.io/api v0.37.4 // indirect
 	k8s.io/apimachinery v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect

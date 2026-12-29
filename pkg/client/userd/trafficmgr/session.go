@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/blang/semver/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/google/uuid"
 	"github.com/puzpuzpuz/xsync/v4"
 	"google.golang.org/grpc"
@@ -797,19 +798,21 @@ func (s *session) startServices(g log.Group) {
 }
 
 func runWithRetry(ctx context.Context, f func(context.Context) error) error {
-	backoff := 100 * time.Millisecond
-	for ctx.Err() == nil {
-		if err := f(ctx); err != nil {
-			clog.Error(ctx, err)
-			time.Sleep(backoff)
-			backoff *= 2
-			if backoff > 3*time.Second {
-				backoff = 3 * time.Second
-			}
-		} else {
-			break
-		}
+	if ctx.Err() != nil {
+		return nil
 	}
+	b := backoff.NewExponentialBackOff()
+	b.InitialInterval = 100 * time.Millisecond
+	b.RandomizationFactor = 0
+	b.Multiplier = 2
+	b.MaxInterval = 3 * time.Second
+	_, _ = backoff.Retry(ctx, func() (struct{}, error) {
+		err := f(ctx)
+		if err != nil {
+			clog.Error(ctx, err)
+		}
+		return struct{}{}, err
+	}, backoff.WithBackOff(b), backoff.WithMaxElapsedTime(0))
 	return nil
 }
 
@@ -1662,7 +1665,7 @@ func (s *session) reconnectRootDaemon(failedGeneration uint64, cause error) {
 	}
 	clog.Warnf(s, "root daemon connection lost: %v; reconnecting", cause)
 
-	backoff := 200 * time.Millisecond
+	delay := 200 * time.Millisecond
 	for attempt := 1; s.Err() == nil && !s.closing.Load(); attempt++ {
 		nc, isPodDaemon := s.rootDaemonReconnectConfig()
 		if nc == nil {
@@ -1706,12 +1709,12 @@ func (s *session) reconnectRootDaemon(failedGeneration uint64, cause error) {
 		select {
 		case <-s.Done():
 			return
-		case <-time.After(backoff):
+		case <-time.After(delay):
 		}
-		if backoff < 5*time.Second {
-			backoff *= 2
-			if backoff > 5*time.Second {
-				backoff = 5 * time.Second
+		if delay < 5*time.Second {
+			delay *= 2
+			if delay > 5*time.Second {
+				delay = 5 * time.Second
 			}
 		}
 	}

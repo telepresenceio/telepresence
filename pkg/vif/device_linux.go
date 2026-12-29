@@ -38,6 +38,20 @@ type device struct {
 	isTAP          bool
 }
 
+// stackEndpoint is the link endpoint as the stack sees it. The device closes the
+// endpoint, so Close does nothing here.
+type stackEndpoint struct {
+	stack.LinkEndpoint
+	stack.GSOEndpoint
+}
+
+func (stackEndpoint) Close() {}
+
+// newStackEndpoint wraps an endpoint that also implements stack.GSOEndpoint.
+func newStackEndpoint(ep stack.LinkEndpoint) stack.LinkEndpoint {
+	return stackEndpoint{LinkEndpoint: ep, GSOEndpoint: ep.(stack.GSOEndpoint)}
+}
+
 func RandomMAC() net.HardwareAddr {
 	addr := make([]byte, 6)
 	_, _ = cryptoRand.Read(addr)
@@ -169,13 +183,15 @@ func (d *device) createLinkEndpoint() (stack.LinkEndpoint, error) {
 		return nil, err
 	}
 	d.endPoint = ep
-	return ep, nil
+	return newStackEndpoint(ep), nil
 }
 
 func (d *device) Close() {
 	if d.endPoint != nil {
-		// Detach first: Close discards the dispatchers' stop signal, so a later detach cannot wake them.
+		// Close discards the readers' stop signal, so they must have stopped first.
+		// Wait is needed when the stack detached the endpoint, because Attach then returns at once.
 		d.endPoint.Attach(nil)
+		d.endPoint.Wait()
 		d.endPoint.Close()
 	}
 	if d.fd >= 0 {

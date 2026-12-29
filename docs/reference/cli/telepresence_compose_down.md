@@ -13,7 +13,7 @@ Stop and remove containers, networks
 
 ### Flags:
 ```
-  -h, --help   help for down
+  -h, --help[=true|false]   help for down
 ```
 
 ### Compose flags:
@@ -27,10 +27,10 @@ Stop and remove containers, networks
 
 ### Compose down flags:
 ```
-      --remove-orphans   Remove containers for services not defined in the Compose file
-      --rmi string       Remove images used by services. &quot;local&quot; remove only images that don't have a custom tag (&quot;local&quot;|&quot;all&quot;)
-  -t, --timeout int      Specify a shutdown timeout in seconds
-  -v, --volumes          Remove named volumes declared in the &quot;volumes&quot; section of the Compose file and anonymous volumes attached to containers
+      --remove-orphans[=true|false]   Remove containers for services not defined in the Compose file
+      --rmi string                    Remove images used by services. &quot;local&quot; remove only images that don't have a custom tag (&quot;local&quot;|&quot;all&quot;)
+  -t, --timeout int                   Specify a shutdown timeout in seconds
+  -v, --volumes[=true|false]          Remove named volumes declared in the &quot;volumes&quot; section of the Compose file and anonymous volumes attached to containers
 ```
 
 ### Global Flags:

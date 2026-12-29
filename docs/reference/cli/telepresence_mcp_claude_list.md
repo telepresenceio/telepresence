@@ -18,7 +18,7 @@ Show all MCP servers configured in Claude Desktop
 ### Flags:
 ```
       --config-path string   Path to Claude config file
-  -h, --help                 help for list
+  -h, --help[=true|false]    help for list
 ```
 
 ### Global Flags:

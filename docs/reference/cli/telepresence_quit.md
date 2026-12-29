@@ -13,8 +13,8 @@ Tell telepresence daemons to quit
 
 ### Flags:
 ```
-  -h, --help           help for quit
-  -s, --stop-daemons   stop all local telepresence daemons
+  -h, --help[=true|false]           help for quit
+  -s, --stop-daemons[=true|false]   stop all local telepresence daemons
 ```
 
 ### Global Flags:

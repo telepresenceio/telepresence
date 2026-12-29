@@ -13,7 +13,7 @@ View output from containers
 
 ### Flags:
 ```
-  -h, --help   help for logs
+  -h, --help[=true|false]   help for logs
 ```
 
 ### Compose flags:
@@ -27,14 +27,14 @@ View output from containers
 
 ### Compose logs flags:
 ```
-  -f, --follow          Follow log output
-      --index int       index of the container if service has multiple replicas
-      --no-color        Produce monochrome output
-      --no-log-prefix   Don't print prefix in logs
-      --since string    Show logs since timestamp (e.g. 2013-01-02T13:23:37Z) or relative (e.g. 42m for 42 minutes)
-  -n, --tail string     Number of lines to show from the end of the logs for each container (default &quot;all&quot;)
-  -t, --timestamps      Show timestamps
-      --until string    Show logs before a timestamp (e.g. 2013-01-02T13:23:37Z) or relative (e.g. 42m for 42 minutes)
+  -f, --follow[=true|false]          Follow log output
+      --index int                    index of the container if service has multiple replicas
+      --no-color[=true|false]        Produce monochrome output
+      --no-log-prefix[=true|false]   Don't print prefix in logs
+      --since string                 Show logs since timestamp (e.g. 2013-01-02T13:23:37Z) or relative (e.g. 42m for 42 minutes)
+  -n, --tail string                  Number of lines to show from the end of the logs for each container (default &quot;all&quot;)
+  -t, --timestamps[=true|false]      Show timestamps
+      --until string                 Show logs before a timestamp (e.g. 2013-01-02T13:23:37Z) or relative (e.g. 42m for 42 minutes)
 ```
 
 ### Global Flags:

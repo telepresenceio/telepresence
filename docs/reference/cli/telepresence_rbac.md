@@ -19,7 +19,7 @@ Generate or check the RBAC that installing or using Telepresence needs
 
 ### Flags:
 ```
-  -h, --help   help for rbac
+  -h, --help[=true|false]   help for rbac
 ```
 
 ### Global Flags:

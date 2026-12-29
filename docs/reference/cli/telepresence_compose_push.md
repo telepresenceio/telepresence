@@ -13,7 +13,7 @@ Push service images
 
 ### Flags:
 ```
-  -h, --help   help for push
+  -h, --help[=true|false]   help for push
 ```
 
 ### Compose flags:
@@ -27,9 +27,9 @@ Push service images
 
 ### Compose push flags:
 ```
-      --ignore-missing   Skip images that are not available locally instead of failing to push them
-      --include-deps     Also push images of services declared as dependencies
-  -q, --quiet            Push without printing progress information
+      --ignore-missing[=true|false]   Skip images that are not available locally instead of failing to push them
+      --include-deps[=true|false]     Also push images of services declared as dependencies
+  -q, --quiet[=true|false]            Push without printing progress information
 ```
 
 ### Global Flags:

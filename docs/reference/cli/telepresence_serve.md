@@ -13,8 +13,8 @@ Start the browser on a remote service
 
 ### Flags:
 ```
-  -h, --help          help for serve
-  -p, --port uint16   service port (default 80)
+  -h, --help[=true|false]   help for serve
+  -p, --port uint16         service port (default 80)
 ```
 
 ### Global Flags:

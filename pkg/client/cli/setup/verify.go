@@ -28,8 +28,8 @@ const (
 	quicLBInterval = 2 * time.Second
 )
 
-// VerifyInstall performs the best-effort post-apply checks that Atomic/Wait
-// does not cover: the QUIC endpoint, the external TLS control endpoint, and
+// VerifyInstall performs the best-effort post-apply checks that Helm's
+// wait does not cover: the QUIC endpoint, the external TLS control endpoint, and
 // the agent-injector Service. Findings are notes, never errors, and the
 // whole verification is capped in time.
 func VerifyInstall(ctx context.Context, ki kubernetes.Interface, managerNamespace string, values *helm.Values, auth ClientAuthFacts) []Note {

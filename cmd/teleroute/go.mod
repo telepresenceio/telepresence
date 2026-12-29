@@ -3,7 +3,7 @@ module github.com/telepresenceio/telepresence/cmd/teleroute
 go 1.26.0
 
 require (
-	github.com/cenkalti/backoff/v4 v4.3.0
+	github.com/cenkalti/backoff/v7 v7.1.5
 	github.com/docker/go-plugins-helpers v0.0.0-20240701071450-45e2431495c8
 	github.com/puzpuzpuz/xsync/v4 v4.6.0
 	github.com/telepresenceio/clog v0.0.0-20260114221933-287514cf9831

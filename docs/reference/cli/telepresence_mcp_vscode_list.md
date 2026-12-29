@@ -17,9 +17,9 @@ Show all MCP servers configured in VSCode
 
 ### Flags:
 ```
-      --config-path string   Path to VSCode config file
-  -h, --help                 help for list
-      --workspace            List from workspace settings (.vscode/mcp.json) instead of user settings
+      --config-path string       Path to VSCode config file
+  -h, --help[=true|false]        help for list
+      --workspace[=true|false]   List from workspace settings (.vscode/mcp.json) instead of user settings
 ```
 
 ### Global Flags:

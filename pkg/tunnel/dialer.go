@@ -15,13 +15,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/rpc/v2/agent"
 	rpc "github.com/telepresenceio/telepresence/rpc/v2/manager"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/types"
 )
 
@@ -181,21 +182,18 @@ func (h *dialer) Start(ctx context.Context) {
 			d := GetDialer(ctx)
 			dtoCtx, cancel := context.WithTimeout(ctx, dto)
 			defer cancel()
-			var conn net.Conn
 
 			// A retry is needed here because the attempt to establish a Tunnel might arrive before
 			// the target IP is ready to receive requests. The target IP might well be intercepted
 			// (or in progress of switching to become intercepted).
-			err := backoff.Retry(func() error {
-				var err error
+			conn, err := backoff.Retry(dtoCtx, func() (net.Conn, error) {
 				if id.Protocol() == types.ProtoUDP {
-					conn, err = d.DialUDP(dtoCtx, netip.AddrPort{}, id.Destination())
-				} else {
-					conn, err = d.DialTCP(dtoCtx, id.Destination())
+					return d.DialUDP(dtoCtx, netip.AddrPort{}, id.Destination())
 				}
-				return err
-			}, backoff.WithContext(backoff.NewConstantBackOff(time.Second), dtoCtx))
+				return d.DialTCP(dtoCtx, id.Destination())
+			}, backoff.WithBackOff(backoff.NewConstantBackOff(time.Second)), backoff.WithMaxElapsedTime(0))
 			if err != nil {
+				err = backoffutil.LastError(dtoCtx, err)
 				clog.Errorf(ctx, "!> %s %s, failed to establish connection: %v", tag, id, err)
 				if err = h.stream.Send(ctx, NewMessage(DialReject, nil)); err != nil {
 					clog.Errorf(ctx, "!> %s %s, failed to send DialReject: %v", tag, id, err)

@@ -136,7 +136,7 @@ endif
 # ====
 #
 tools/helm = $(TOOLSBINDIR)/helm$(EXE)
-HELM_VERSION=$(shell go mod edit -json | jq -r '.Require[] | select (.Path == "helm.sh/helm/v3") | .Version')
+HELM_VERSION=$(shell go mod edit -json | jq -r '.Require[] | select (.Path == "helm.sh/helm/v4") | .Version')
 HELM_TGZ = https://get.helm.sh/helm-$(HELM_VERSION)-$(GOHOSTOS)-$(GOHOSTARCH).tar.gz
 $(TOOLSDIR)/$(notdir $(HELM_TGZ)):
 	mkdir -p $(@D)

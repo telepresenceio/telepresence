@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/puzpuzpuz/xsync/v4"
 	"github.com/quic-go/quic-go"
 	"google.golang.org/grpc"
@@ -380,7 +380,6 @@ func (ac *client) runDialWatcher(ctx context.Context, watchID uint64) {
 	bo := backoff.NewExponentialBackOff()
 	bo.InitialInterval = dialWatcherReconnectInitial
 	bo.MaxInterval = dialWatcherReconnectMax
-	bo.MaxElapsedTime = 0
 	bo.Reset()
 	lastConnected := time.Now()
 

@@ -27,7 +27,7 @@ Manage MCP servers for AI assistants and code editors
 
 ### Flags:
 ```
-  -h, --help   help for mcp
+  -h, --help[=true|false]   help for mcp
 ```
 
 ### Global Flags:

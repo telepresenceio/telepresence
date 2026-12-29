@@ -52,7 +52,7 @@ Define and run multi-container applications with Telepresence and Docker
 
 ### Flags:
 ```
-  -h, --help   help for compose
+  -h, --help[=true|false]   help for compose
 ```
 
 ### Compose flags:

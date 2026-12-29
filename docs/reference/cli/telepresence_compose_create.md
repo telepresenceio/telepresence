@@ -13,7 +13,7 @@ Creates containers for a service
 
 ### Flags:
 ```
-  -h, --help   help for create
+  -h, --help[=true|false]   help for create
 ```
 
 ### Compose flags:
@@ -27,15 +27,15 @@ Creates containers for a service
 
 ### Compose create flags:
 ```
-      --build            Build images before starting containers
-      --force-recreate   Recreate containers even if their configuration and image haven't changed
-      --no-build         Don't build an image, even if it's policy
-      --no-recreate      If containers already exist, don't recreate them. Incompatible with --force-recreate.
-      --pull string      Pull image before running (&quot;always&quot;|&quot;missing&quot;|&quot;never&quot;|&quot;build&quot;) (default &quot;policy&quot;)
-      --quiet-pull       Pull without printing progress information
-      --remove-orphans   Remove containers for services not defined in the Compose file
-      --scale uint32     Scale SERVICE to NUM instances. Overrides the scale setting in the Compose file if present.
-  -y, --yes              Assume &quot;yes&quot; as answer to all prompts and run non-interactively
+      --build[=true|false]            Build images before starting containers
+      --force-recreate[=true|false]   Recreate containers even if their configuration and image haven't changed
+      --no-build[=true|false]         Don't build an image, even if it's policy
+      --no-recreate[=true|false]      If containers already exist, don't recreate them. Incompatible with --force-recreate.
+      --pull string                   Pull image before running (&quot;always&quot;|&quot;missing&quot;|&quot;never&quot;|&quot;build&quot;) (default &quot;policy&quot;)
+      --quiet-pull[=true|false]       Pull without printing progress information
+      --remove-orphans[=true|false]   Remove containers for services not defined in the Compose file
+      --scale uint32                  Scale SERVICE to NUM instances. Overrides the scale setting in the Compose file if present.
+  -y, --yes[=true|false]              Assume &quot;yes&quot; as answer to all prompts and run non-interactively
 ```
 
 ### Global Flags:

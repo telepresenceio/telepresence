@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/engine"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
+	"helm.sh/helm/v4/pkg/engine"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/yaml"
@@ -31,12 +32,12 @@ func renderChartVersion(t *testing.T, vals map[string]any, version string) map[s
 	versioned.Metadata = &meta
 
 	rv, err := chartutil.ToRenderValues(&versioned, vals,
-		chartutil.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
-		chartutil.DefaultCapabilities)
+		common.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
+		defaultCapabilities(t))
 	if err != nil {
 		t.Fatalf("coalesce values: %v", err)
 	}
-	out, err := (engine.Engine{}).Render(&versioned, rv)
+	out, err := (engine.Engine{}).RenderWithContext(t.Context(), &versioned, rv)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}

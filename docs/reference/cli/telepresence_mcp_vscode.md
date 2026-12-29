@@ -24,7 +24,7 @@ Manage MCP server configuration for Visual Studio Code
 
 ### Flags:
 ```
-  -h, --help   help for vscode
+  -h, --help[=true|false]   help for vscode
 ```
 
 ### Global Flags:

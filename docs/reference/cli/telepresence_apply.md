@@ -21,9 +21,9 @@ attachments whose spec has drifted are re-created.
 
 ### Flags:
 ```
-      --dry-run           Report what apply would do, without changing anything
-  -f, --filename string   The manifest file to apply. Use &quot;-&quot; to read from stdin
-  -h, --help              help for apply
+      --dry-run[=true|false]   Report what apply would do, without changing anything
+  -f, --filename string        The manifest file to apply. Use &quot;-&quot; to read from stdin
+  -h, --help[=true|false]      help for apply
 ```
 
 ### Global Flags:

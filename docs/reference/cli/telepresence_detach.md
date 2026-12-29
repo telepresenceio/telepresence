@@ -13,9 +13,9 @@ Remove existing attachment
 
 ### Flags:
 ```
-  -c, --container string   Container name
-  -h, --help               help for detach
-  -n, --namespace string   Namespace of the ingest. Required to disambiguate ingests with the same workload name across mapped namespaces
+  -c, --container string    Container name
+  -h, --help[=true|false]   help for detach
+  -n, --namespace string    Namespace of the ingest. Required to disambiguate ingests with the same workload name across mapped namespaces
 ```
 
 ### Global Flags:

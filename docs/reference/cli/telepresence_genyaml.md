@@ -33,8 +33,8 @@ telepresence's webhook injector configure the traffic agents on demand.
 
 ### Flags:
 ```
-  -h, --help            help for genyaml
-  -o, --output string   Path to the file to place the output in. Defaults to '-' which means stdout. (default &quot;-&quot;)
+  -h, --help[=true|false]   help for genyaml
+  -o, --output string       Path to the file to place the output in. Defaults to '-' which means stdout. (default &quot;-&quot;)
 ```
 
 ### Global Flags:

@@ -13,7 +13,7 @@ Publish compose application
 
 ### Flags:
 ```
-  -h, --help   help for publish
+  -h, --help[=true|false]   help for publish
 ```
 
 ### Compose flags:
@@ -27,11 +27,11 @@ Publish compose application
 
 ### Compose publish flags:
 ```
-      --app                     Published compose application (includes referenced images)
-      --oci-version string      OCI image/artifact specification version (automatically determined by default)
-      --resolve-image-digests   Pin image tags to digests
-      --with-env                Include environment variables in the published OCI artifact
-  -y, --yes                     Assume &quot;yes&quot; as answer to all prompts
+      --app[=true|false]                     Published compose application (includes referenced images)
+      --oci-version string                   OCI image/artifact specification version (automatically determined by default)
+      --resolve-image-digests[=true|false]   Pin image tags to digests
+      --with-env[=true|false]                Include environment variables in the published OCI artifact
+  -y, --yes[=true|false]                     Assume &quot;yes&quot; as answer to all prompts
 ```
 
 ### Global Flags:

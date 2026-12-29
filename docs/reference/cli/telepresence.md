@@ -71,7 +71,7 @@ result in a password prompt.
 
 ### Flags:
 ```
-  -h, --help   help for telepresence
+  -h, --help[=true|false]   help for telepresence
 ```
 
 ### Global Flags:

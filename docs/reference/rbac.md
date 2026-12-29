@@ -314,6 +314,15 @@ admin checks someone else with `--as` and `--as-group`.
   everything the traffic-manager holds. `--verbs lifecycle` also covers
   upgrades and uninstalls, and `--all` prints the complete set without
   looking at the cluster.
+
+  Helm waits for the release by listing and watching every kind of
+  resource in it, and those requests can't be limited to named objects.
+  The output therefore grants `list` and `watch` on each of those kinds in
+  the manager namespace. For the cluster-scoped kinds in the chart, which
+  are ClusterRoles, ClusterRoleBindings, and the
+  MutatingWebhookConfiguration, the grant is cluster-wide. Helm creates the
+  resources with server-side apply, which needs `patch` in addition to
+  `create`.
 - [`telepresence rbac verify install`](cli/telepresence_rbac_verify_install.md)
   runs the same check and prints what's missing. It exits with a non-zero
   status when anything is, so it works in CI.

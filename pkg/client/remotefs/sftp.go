@@ -11,9 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 
 	"github.com/telepresenceio/clog"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/dpipe"
 	"github.com/telepresenceio/telepresence/v2/pkg/proc"
 )
@@ -66,8 +67,7 @@ func (m *sftpMounter) Start(ctx context.Context, workload, container, clientMoun
 		}
 
 		// Retry mount in case it gets disconnected
-		bc := backoff.WithContext(backoff.NewConstantBackOff(3*time.Second), ctx)
-		err := backoff.Retry(func() error {
+		_, err := backoff.Retry(ctx, func() (struct{}, error) {
 			sshfsArgs := []string{
 				"-F", "none", // don't load the user's config file
 				"-f", // foreground operation
@@ -133,10 +133,10 @@ func (m *sftpMounter) Start(ctx context.Context, workload, container, clientMoun
 					err = cmd.Wait()
 				}
 			}
-			return err
-		}, bc)
+			return struct{}{}, err
+		}, backoff.WithBackOff(backoff.NewConstantBackOff(3*time.Second)), backoff.WithMaxElapsedTime(0))
 		if err != nil {
-			clog.Error(ctx, err)
+			clog.Error(ctx, backoffutil.LastError(ctx, err))
 		}
 	}()
 	return nil

@@ -13,7 +13,7 @@ List port mappings or print the public port for a specific mapping for the servi
 
 ### Flags:
 ```
-  -h, --help   help for port
+  -h, --help[=true|false]   help for port
 ```
 
 ### Compose flags:

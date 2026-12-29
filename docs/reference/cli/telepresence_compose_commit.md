@@ -13,7 +13,7 @@ Create a new image from a service container's changes
 
 ### Flags:
 ```
-  -h, --help   help for commit
+  -h, --help[=true|false]   help for commit
 ```
 
 ### Compose flags:
@@ -27,11 +27,11 @@ Create a new image from a service container's changes
 
 ### Compose commit flags:
 ```
-  -a, --author string    Author (e.g., &quot;John Hannibal Smith &lt;hannibal@a-team.com&gt;&quot;)
-  -c, --change list      Apply Dockerfile instruction to the created image
-      --index int        index of the container if service has multiple replicas.
-  -m, --message string   Commit message
-  -p, --pause            Pause container during commit (default true)
+  -a, --author string        Author (e.g., &quot;John Hannibal Smith &lt;hannibal@a-team.com&gt;&quot;)
+  -c, --change list          Apply Dockerfile instruction to the created image
+      --index int            index of the container if service has multiple replicas.
+  -m, --message string       Commit message
+  -p, --pause[=true|false]   Pause container during commit (default true)
 ```
 
 ### Global Flags:

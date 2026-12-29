@@ -13,7 +13,7 @@ Display a live stream of container(s) resource usage statistics
 
 ### Flags:
 ```
-  -h, --help   help for stats
+  -h, --help[=true|false]   help for stats
 ```
 
 ### Compose flags:
@@ -27,12 +27,12 @@ Display a live stream of container(s) resource usage statistics
 
 ### Compose stats flags:
 ```
-      --aggregate       Show one line per project, summing the resource usage of its containers (only 'table' and 'json' formats)
-  -a, --all             Show all containers (default shows just running)
-      --all-projects    Show the containers of all projects instead of the current one, with their project (only 'table' and 'json' formats)
-      --format string   Format output using a custom template: 'table':            Print output in table format with column headers (default) 'table TEMPLATE':   Print output in table format using the given Go template 'json':             Print in JSON format 'TEMPLATE':         Print output using the given Go template. Refer to https://docs.docker.com/engine/cli/formatting/ for more information about formatting output with templates
-      --no-stream       Disable streaming stats and only pull the first result
-      --no-trunc        Do not truncate output
+      --aggregate[=true|false]      Show one line per project, summing the resource usage of its containers (only 'table' and 'json' formats)
+  -a, --all[=true|false]            Show all containers (default shows just running)
+      --all-projects[=true|false]   Show the containers of all projects instead of the current one, with their project (only 'table' and 'json' formats)
+      --format string               Format output using a custom template: 'table':            Print output in table format with column headers (default) 'table TEMPLATE':   Print output in table format using the given Go template 'json':             Print in JSON format 'TEMPLATE':         Print output using the given Go template. Refer to https://docs.docker.com/engine/cli/formatting/ for more information about formatting output with templates
+      --no-stream[=true|false]      Disable streaming stats and only pull the first result
+      --no-trunc[=true|false]       Do not truncate output
 ```
 
 ### Global Flags:

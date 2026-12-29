@@ -191,7 +191,8 @@ var (
 	//       --verbose       description
 	//       --count int     description (default 3)
 	//   -q                   description
-	flagLineRe = regexp.MustCompile(`^(?:-([A-Za-z0-9]),\s*)?(?:--([A-Za-z0-9][A-Za-z0-9-]*))?(?:\s+(\S+))?\s{2,}(.+)$`)
+	//   -d, --detach[=true|false]   description
+	flagLineRe = regexp.MustCompile(`^(?:-([A-Za-z0-9]),\s*)?(?:--([A-Za-z0-9][A-Za-z0-9-]*)(?:\[=true\|false\])?)?(?:\s+(\S+))?\s{2,}(.+)$`)
 	defaultRe  = regexp.MustCompile(`^(.*)\s*\((?i:default)[:\s]*([^)]+)\)`)
 )
 

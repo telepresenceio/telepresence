@@ -13,7 +13,7 @@ Build or rebuild services
 
 ### Flags:
 ```
-  -h, --help   help for build
+  -h, --help[=true|false]   help for build
 ```
 
 ### Compose flags:
@@ -27,19 +27,19 @@ Build or rebuild services
 
 ### Compose build flags:
 ```
-      --build-arg stringArray   Set build-time variables for services
-      --builder string          Set builder to use
-      --check                   Check build configuration
-  -m, --memory bytes            Set memory limit for the build container. Not supported by BuildKit.
-      --no-cache                Do not use cache when building the image
-      --print                   Print equivalent bake file
-      --provenance string       Add a provenance attestation
-      --pull                    Always attempt to pull a newer version of the image
-      --push                    Push service images
-  -q, --quiet                   Suppress the build output
-      --sbom string             Add a SBOM attestation
-      --ssh string              Set SSH authentications used when building service images. (use 'default' for using your default SSH Agent)
-      --with-dependencies       Also build dependencies (transitively)
+      --build-arg stringArray            Set build-time variables for services
+      --builder string                   Set builder to use
+      --check[=true|false]               Check build configuration
+  -m, --memory bytes                     Set memory limit for the build container. Not supported by BuildKit.
+      --no-cache[=true|false]            Do not use cache when building the image
+      --print[=true|false]               Print equivalent bake file
+      --provenance string                Add a provenance attestation
+      --pull[=true|false]                Always attempt to pull a newer version of the image
+      --push[=true|false]                Push service images
+  -q, --quiet[=true|false]               Suppress the build output
+      --sbom string                      Add a SBOM attestation
+      --ssh string                       Set SSH authentications used when building service images. (use 'default' for using your default SSH Agent)
+      --with-dependencies[=true|false]   Also build dependencies (transitively)
 ```
 
 ### Global Flags:

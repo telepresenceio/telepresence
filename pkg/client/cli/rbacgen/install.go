@@ -53,22 +53,26 @@ type InstallSet struct {
 }
 
 // HelmInstallSet returns what `telepresence helm install` needs for render
-// in managerNamespace: creating the objects, Helm's reads before and after
-// the create, the lookups in the templates, the release storage, the deletes
-// of a rollback, and the rules of the chart's own roles. VerbsLifecycle adds
-// what upgrades and uninstalls need, including the hook objects.
+// in managerNamespace: creating the objects with server-side apply, Helm's
+// reads before the create and while it waits, the lookups in the templates,
+// the release storage, the deletes of a rollback, and the rules of the
+// chart's own roles. VerbsLifecycle adds what upgrades and uninstalls need,
+// including the hook objects.
 // The values must include the chart defaults.
 func HelmInstallSet(render *Render, managerNamespace string, values *helm.Values, verbs Verbs) (*InstallSet, error) {
 	objs := render.Objects
 
-	// telepresence helm install creates the namespace by default, and the
-	// API server authorizes that before it knows whether it exists.
-	ras := []*auth.ResourceAttributes{createNamespaceAttribute()}
-	for _, verb := range []string{"create", "get", "delete"} {
+	// telepresence helm install applies the namespace by default, also when it
+	// exists.
+	ras := namespaceAttributes(managerNamespace)
+	// Server-side apply is a patch, and the API server also requires create
+	// when the object doesn't exist.
+	applyVerbs := []string{"create", "patch", "get", "delete"}
+	for _, verb := range applyVerbs {
 		ras = append(ras, VerbAttributes(verb, objs, managerNamespace)...)
 	}
+	ras = append(ras, waitAttributes(objs, managerNamespace)...)
 	ras = append(ras, releaseStorageAttributes(managerNamespace, verbs)...)
-	ras = append(ras, nodeAgentAttributes(managerNamespace, values)...)
 	if slices.ContainsFunc(objs, func(o *unstructured.Unstructured) bool { return o.GetKind() == "MutatingWebhookConfiguration" }) {
 		ras = append(ras, lookupAttributes(managerNamespace, values)...)
 	}
@@ -76,13 +80,11 @@ func HelmInstallSet(render *Render, managerNamespace string, values *helm.Values
 	roleObjs := objs
 	if verbs == VerbsLifecycle {
 		hooks := lifecycleHooks(render.Hooks)
-		for _, verb := range []string{"update", "patch"} {
-			ras = append(ras, VerbAttributes(verb, objs, managerNamespace)...)
-		}
-		for _, verb := range []string{"create", "get", "delete"} {
+		ras = append(ras, VerbAttributes("update", objs, managerNamespace)...)
+		for _, verb := range applyVerbs {
 			ras = append(ras, VerbAttributes(verb, hooks, managerNamespace)...)
 		}
-		ras = append(ras, hookWatchAttributes(hooks, managerNamespace)...)
+		ras = append(ras, waitAttributes(hooks, managerNamespace)...)
 		roleObjs = append(slices.Clone(objs), hooks...)
 	}
 
@@ -189,16 +191,27 @@ func lifecycleHooks(hooks []*unstructured.Unstructured) []*unstructured.Unstruct
 	return out
 }
 
-// hookWatchAttributes covers Helm's wait for a hook Job, which lists and
-// watches the Job by name.
-func hookWatchAttributes(hooks []*unstructured.Unstructured, managerNamespace string) []*auth.ResourceAttributes {
-	var jobs []*unstructured.Unstructured
-	for _, h := range hooks {
-		if h.GetKind() == "Job" {
-			jobs = append(jobs, h)
-		}
+// waitAttributes covers Helm's wait for objs to become ready or to be gone. It
+// lists and watches each kind in the namespace of its objects, cluster-wide for
+// a cluster-scoped kind, without naming an object, and it lists the generated
+// objects of a Deployment or StatefulSet.
+func waitAttributes(objs []*unstructured.Unstructured, managerNamespace string) []*auth.ResourceAttributes {
+	ras := append(VerbAttributes("list", objs, managerNamespace), VerbAttributes("watch", objs, managerNamespace)...)
+	for _, ra := range ras {
+		ra.Name = ""
 	}
-	return append(VerbAttributes("list", jobs, managerNamespace), VerbAttributes("watch", jobs, managerNamespace)...)
+	for _, obj := range objs {
+		kind := obj.GetKind()
+		if kind != "Deployment" && kind != "StatefulSet" {
+			continue
+		}
+		ns := ObjectNamespace(obj, managerNamespace)
+		if kind == "Deployment" {
+			ras = append(ras, &auth.ResourceAttributes{Verb: "list", Group: "apps", Resource: "replicasets", Namespace: ns})
+		}
+		ras = append(ras, &auth.ResourceAttributes{Verb: "list", Resource: "pods", Namespace: ns})
+	}
+	return ras
 }
 
 // escalationNeeds returns a RoleNeed for every Role and ClusterRole in objs,

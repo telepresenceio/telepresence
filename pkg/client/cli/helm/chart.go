@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 
 	"github.com/blang/semver/v4"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chart/loader"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/registry"
+	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/registry"
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/v2/charts"
@@ -51,7 +51,7 @@ func withDownloadedChart(ctx context.Context, helmConfig *action.Configuration, 
 			clog.Error(ctx, err)
 		}
 	}()
-	pull := action.NewPullWithOpts(action.WithConfig(helmConfig))
+	pull := action.NewPull(action.WithConfig(helmConfig))
 	pull.Version = version.String()
 	pull.DestDir = dir
 	pull.Settings = cli.New()
@@ -66,13 +66,7 @@ func withDownloadedChart(ctx context.Context, helmConfig *action.Configuration, 
 
 func pullCoreChart(ctx context.Context, helmConfig *action.Configuration, ref string, version semver.Version) (c *chart.Chart, err error) {
 	err = withDownloadedChart(ctx, helmConfig, ref, version, func(path string) error {
-		var f *os.File
-		f, err = os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		c, err = loader.LoadArchive(f)
+		c, err = loader.LoadFile(path)
 		return err
 	})
 	return c, err

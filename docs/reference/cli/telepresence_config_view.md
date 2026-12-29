@@ -13,8 +13,8 @@ View current Telepresence configuration
 
 ### Flags:
 ```
-  -c, --client-only   Only view config from client file.
-  -h, --help          help for view
+  -c, --client-only[=true|false]   Only view config from client file.
+  -h, --help[=true|false]          help for view
 ```
 
 ### Global Flags:

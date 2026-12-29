@@ -14,8 +14,8 @@ import (
 // Apply installs or upgrades the traffic-manager with the proposal's values.
 // It hands the marshaled values to helm.EnsureTrafficManager directly (not
 // through helm.Request.Run, which would recompute ValuesJson from its
-// flag-based options and discard them), so it inherits the Atomic/Wait
-// semantics and the event-watch abort diagnostics. ctx must carry the client
+// flag-based options and discard them), so it inherits the wait and
+// rollback semantics and the event-watch abort diagnostics. ctx must carry the client
 // configuration (timeouts). An ActionNone proposal is a no-op.
 func Apply(ctx context.Context, clientGetter genericclioptions.RESTClientGetter, managerNamespace string, p *Proposal, out io.Writer) error {
 	var rt helm.RequestType

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/blang/semver/v4"
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -27,6 +27,7 @@ import (
 	"github.com/telepresenceio/telepresence/rpc/v2/common"
 	"github.com/telepresenceio/telepresence/rpc/v2/connector"
 	daemonRpc "github.com/telepresenceio/telepresence/rpc/v2/daemon"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/daemon"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/global"
@@ -535,18 +536,16 @@ func findOrLaunchConnectorDaemon(ctx context.Context, daemonID *daemon.Identifie
 // getConnectorVersion is the first call to the user daemon, so a backoff is used here to trap errors
 // caused during the initial state change of the gRPC connection.
 func getConnectorVersion(ctx context.Context, cc connector.ConnectorClient) (*common.VersionInfo, error) {
-	b := backoff.NewExponentialBackOff(
-		backoff.WithMaxElapsedTime(3*time.Second),
-		backoff.WithInitialInterval(50*time.Millisecond),
-		backoff.WithMaxInterval(time.Second))
-	var vi *common.VersionInfo
-	err := backoff.Retry(func() (err error) {
+	b := backoff.NewExponentialBackOff()
+	b.InitialInterval = 50 * time.Millisecond
+	b.MaxInterval = time.Second
+	vi, err := backoff.Retry(ctx, func() (*common.VersionInfo, error) {
 		quick, cancel := context.WithTimeout(ctx, 50*time.Millisecond) // This is a local call. Should be quick.
 		defer cancel()
-		vi, err = cc.Version(quick, &emptypb.Empty{})
-		return tpGrpc.FromGRPC(err)
-	}, backoff.WithContext(b, ctx))
-	return vi, err
+		vi, err := cc.Version(quick, &emptypb.Empty{})
+		return vi, tpGrpc.FromGRPC(err)
+	}, backoff.WithBackOff(b), backoff.WithMaxElapsedTime(3*time.Second))
+	return vi, backoffutil.LastError(ctx, err)
 }
 
 func newUserDaemon(ctx context.Context, conn *grpc.ClientConn, info *daemon.Info) (context.Context, error) {

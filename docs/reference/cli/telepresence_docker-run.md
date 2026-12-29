@@ -13,7 +13,7 @@ Docker run with daemon network
 
 ### Flags:
 ```
-  -h, --help   help for docker-run
+  -h, --help[=true|false]   help for docker-run
 ```
 
 ### Global Flags:

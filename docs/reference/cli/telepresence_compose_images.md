@@ -13,7 +13,7 @@ List images used by the created containers
 
 ### Flags:
 ```
-  -h, --help   help for images
+  -h, --help[=true|false]   help for images
 ```
 
 ### Compose flags:
@@ -27,8 +27,8 @@ List images used by the created containers
 
 ### Compose images flags:
 ```
-      --format string   Format the output. Values: [table | json] (default &quot;table&quot;)
-  -q, --quiet           Only display IDs
+      --format string        Format the output. Values: [table | json] (default &quot;table&quot;)
+  -q, --quiet[=true|false]   Only display IDs
 ```
 
 ### Global Flags:

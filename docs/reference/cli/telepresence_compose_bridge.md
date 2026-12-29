@@ -13,7 +13,7 @@ Convert compose files into another model
 
 ### Flags:
 ```
-  -h, --help   help for bridge
+  -h, --help[=true|false]   help for bridge
 ```
 
 ### Compose flags:

@@ -13,8 +13,8 @@ Uninstall telepresence agents
 
 ### Flags:
 ```
-  -a, --all-agents   uninstall intercept agent on all workloads
-  -h, --help         help for uninstall
+  -a, --all-agents[=true|false]   uninstall intercept agent on all workloads
+  -h, --help[=true|false]         help for uninstall
 ```
 
 ### Global Flags:

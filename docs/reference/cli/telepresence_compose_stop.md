@@ -13,7 +13,7 @@ Stop services
 
 ### Flags:
 ```
-  -h, --help   help for stop
+  -h, --help[=true|false]   help for stop
 ```
 
 ### Compose flags:

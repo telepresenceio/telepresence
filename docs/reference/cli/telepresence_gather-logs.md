@@ -42,13 +42,13 @@ telepresence gather-logs --daemons=None
 
 ### Flags:
 ```
-  -a, --anonymize               To anonymize pod names + namespaces from the logs
-      --daemons string          Comma separated list of daemons you want logs from: all, root, user, kubeauth, None (default &quot;all&quot;)
-  -y, --get-pod-yaml            Get the yaml of any pods you are getting logs for
-  -h, --help                    help for gather-logs
-  -o, --output-file string      The file you want to output the logs to.
-      --traffic-agents string   Traffic-agents to collect logs from: all, name substring, None (default &quot;all&quot;)
-      --traffic-manager         If you want to collect logs from the traffic-manager (default true)
+  -a, --anonymize[=true|false]         To anonymize pod names + namespaces from the logs
+      --daemons string                 Comma separated list of daemons you want logs from: all, root, user, kubeauth, None (default &quot;all&quot;)
+  -y, --get-pod-yaml[=true|false]      Get the yaml of any pods you are getting logs for
+  -h, --help[=true|false]              help for gather-logs
+  -o, --output-file string             The file you want to output the logs to.
+      --traffic-agents string          Traffic-agents to collect logs from: all, name substring, None (default &quot;all&quot;)
+      --traffic-manager[=true|false]   If you want to collect logs from the traffic-manager (default true)
 ```
 
 ### Global Flags:

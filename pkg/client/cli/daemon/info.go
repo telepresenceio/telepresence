@@ -17,11 +17,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/telepresenceio/clog"
+	"github.com/telepresenceio/telepresence/v2/pkg/backoffutil"
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cache"
 	"github.com/telepresenceio/telepresence/v2/pkg/dos"
 	"github.com/telepresenceio/telepresence/v2/pkg/filelocation"
@@ -287,10 +288,9 @@ func (il *InfoLoader[T]) DialDaemon(ctx context.Context, waitForConnect bool) (c
 	if waitForConnect {
 		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		err = backoff.Retry(func() error {
-			info, err = loadPublished()
-			return err
-		}, backoff.WithContext(backoff.NewConstantBackOff(200*time.Millisecond), ctx))
+		info, err = backoff.Retry(ctx, loadPublished,
+			backoff.WithBackOff(backoff.NewConstantBackOff(200*time.Millisecond)), backoff.WithMaxElapsedTime(0))
+		err = backoffutil.LastError(ctx, err)
 	} else {
 		ctx, cancel = context.WithTimeout(ctx, 500*time.Millisecond)
 		info, err = loadPublished()

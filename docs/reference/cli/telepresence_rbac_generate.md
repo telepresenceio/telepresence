@@ -19,7 +19,7 @@ Generate RBAC manifests for an admin to review and apply
 
 ### Flags:
 ```
-  -h, --help   help for generate
+  -h, --help[=true|false]   help for generate
 ```
 
 ### Global Flags:

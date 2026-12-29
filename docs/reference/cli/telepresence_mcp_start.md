@@ -17,8 +17,8 @@ Start stdio server to expose CLI commands to AI assistants
 
 ### Flags:
 ```
-  -h, --help               help for start
-      --log-level string   Log level (debug, info, warn, error)
+  -h, --help[=true|false]   help for start
+      --log-level string    Log level (debug, info, warn, error)
 ```
 
 ### Global Flags:

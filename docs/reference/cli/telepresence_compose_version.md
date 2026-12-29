@@ -13,7 +13,7 @@ Show the Docker Compose version information
 
 ### Flags:
 ```
-  -h, --help   help for version
+  -h, --help[=true|false]   help for version
 ```
 
 ### Compose flags:
@@ -27,8 +27,8 @@ Show the Docker Compose version information
 
 ### Compose version flags:
 ```
-  -f, --format string   Format the output. Values: [pretty | json]. (Default: pretty)
-      --short           Shows only Compose's version number
+  -f, --format string        Format the output. Values: [pretty | json]. (Default: pretty)
+      --short[=true|false]   Shows only Compose's version number
 ```
 
 ### Global Flags:

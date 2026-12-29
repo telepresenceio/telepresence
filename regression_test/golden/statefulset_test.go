@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/engine"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
+	"helm.sh/helm/v4/pkg/engine"
 )
 
 // renderChartAs is renderChart with a caller-chosen release name/namespace
@@ -18,12 +19,12 @@ func renderChartAs(t *testing.T, vals map[string]any, relName, relNamespace stri
 		t.Fatalf("load chart: %v", err)
 	}
 	rv, err := chartutil.ToRenderValues(chrt, vals,
-		chartutil.ReleaseOptions{Name: relName, Namespace: relNamespace, IsInstall: true},
-		chartutil.DefaultCapabilities)
+		common.ReleaseOptions{Name: relName, Namespace: relNamespace, IsInstall: true},
+		defaultCapabilities(t))
 	if err != nil {
 		t.Fatalf("coalesce values: %v", err)
 	}
-	out, err := (engine.Engine{}).Render(chrt, rv)
+	out, err := (engine.Engine{}).RenderWithContext(t.Context(), chrt, rv)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -39,12 +40,12 @@ func renderErr(t *testing.T, vals map[string]any) error {
 		t.Fatalf("load chart: %v", err)
 	}
 	rv, err := chartutil.ToRenderValues(chrt, vals,
-		chartutil.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
-		chartutil.DefaultCapabilities)
+		common.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
+		defaultCapabilities(t))
 	if err != nil {
 		return err
 	}
-	_, err = (engine.Engine{}).Render(chrt, rv)
+	_, err = (engine.Engine{}).RenderWithContext(t.Context(), chrt, rv)
 	return err
 }
 
