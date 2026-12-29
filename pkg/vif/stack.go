@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -77,8 +78,8 @@ type idStringer stack.TransportEndpointID
 
 func (i idStringer) String() string {
 	return fmt.Sprintf("%s -> %s",
-		iputil.JoinIpPort(i.Remote.Addr().AsSlice(), i.Remote.Port()),
-		iputil.JoinIpPort(i.Local.Addr().AsSlice(), i.Local.Port()))
+		iputil.JoinIpPort(i.RemoteAddress.AsSlice(), i.RemotePort),
+		iputil.JoinIpPort(i.LocalAddress.AsSlice(), i.LocalPort))
 }
 
 func setDefaultOptions(s *stack.Stack) error {
@@ -205,7 +206,7 @@ var blockedUDPPorts = map[uint16]bool{ //nolint:gochecknoglobals // constant
 
 func forwardUDP(ctx context.Context, streamCreator tunnel.StreamCreator, fr *udp.ForwarderRequest) bool {
 	id := fr.ID()
-	if _, ok := blockedUDPPorts[id.Local.Port()]; ok {
+	if _, ok := blockedUDPPorts[id.LocalPort]; ok {
 		return false
 	}
 
@@ -226,8 +227,15 @@ func setUDPHandler(ctx context.Context, s *stack.Stack, streamCreator tunnel.Str
 	s.SetTransportProtocolHandler(udp.ProtocolNumber, f.HandlePacket)
 }
 
+func tcpAddrToAddr(addr tcpip.Address) netip.Addr {
+	if addr.BitLen() == 32 {
+		return netip.AddrFrom4(addr.As4())
+	}
+	return netip.AddrFrom16(addr.As16())
+}
+
 func newConnID(proto tcpip.TransportProtocolNumber, id stack.TransportEndpointID) tunnel.ConnID {
-	return tunnel.NewConnID(types.Proto(proto), id.Remote, id.Local)
+	return tunnel.NewConnID(types.Proto(proto), netip.AddrPortFrom(tcpAddrToAddr(id.RemoteAddress), id.RemotePort), netip.AddrPortFrom(tcpAddrToAddr(id.LocalAddress), id.LocalPort))
 }
 
 func dispatchToStream(ctx context.Context, id tunnel.ConnID, conn net.Conn, streamCreator tunnel.StreamCreator) bool {
