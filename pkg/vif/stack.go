@@ -23,7 +23,6 @@ import (
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
-	"github.com/telepresenceio/telepresence/v2/pkg/iputil"
 	"github.com/telepresenceio/telepresence/v2/pkg/tunnel"
 	"github.com/telepresenceio/telepresence/v2/pkg/types"
 )
@@ -76,9 +75,7 @@ const keepAliveCount = 10
 type idStringer stack.TransportEndpointID
 
 func (i idStringer) String() string {
-	return fmt.Sprintf("%s -> %s",
-		iputil.JoinIpPort(i.Remote.Addr().AsSlice(), i.Remote.Port()),
-		iputil.JoinIpPort(i.Local.Addr().AsSlice(), i.Local.Port()))
+	return fmt.Sprintf("%s -> %s", i.Remote, i.Local)
 }
 
 func setDefaultOptions(s *stack.Stack) error {

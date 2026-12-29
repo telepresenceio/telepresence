@@ -2,7 +2,6 @@ package vif
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/netip"
 
@@ -79,38 +78,6 @@ func (vif *TunnelingDevice) Close(ctx context.Context) error {
 	vif.Router.Close(ctx)
 	vif.Device.Close()
 	return vif.table.Close(ctx)
-}
-
-func (vif *TunnelingDevice) AddStaticNeighbor(addr netip.Addr, linkAddr net.HardwareAddr) error {
-	var proto tcpip.NetworkProtocolNumber
-	if addr.Is4() {
-		proto = ipv4.ProtocolNumber
-	} else {
-		proto = ipv6.ProtocolNumber
-		// gvisor takes no zones, and expects :: for an unset address.
-		addr = netip.AddrFrom16(addr.As16())
-	}
-	tErr := vif.stack.AddStaticNeighbor(vif.nicID, proto, addr, tcpip.LinkAddress(linkAddr))
-	if tErr != nil {
-		return errors.New(tErr.String())
-	}
-	return nil
-}
-
-func (vif *TunnelingDevice) RemoveNeighbor(addr netip.Addr) error {
-	var proto tcpip.NetworkProtocolNumber
-	if addr.Is4() {
-		proto = ipv4.ProtocolNumber
-	} else {
-		proto = ipv6.ProtocolNumber
-		// gvisor takes no zones, and expects :: for an unset address.
-		addr = netip.AddrFrom16(addr.As16())
-	}
-	tErr := vif.stack.RemoveNeighbor(vif.nicID, proto, addr)
-	if tErr != nil {
-		return errors.New(tErr.String())
-	}
-	return nil
 }
 
 func (vif *TunnelingDevice) DialTCP(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
