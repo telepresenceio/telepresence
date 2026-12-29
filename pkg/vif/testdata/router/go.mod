@@ -41,7 +41,7 @@ require (
 	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
-	gvisor.dev/gvisor v0.0.0-20261124190646-2bf06df5b1d5 // indirect
+	gvisor.dev/gvisor v0.0.0-20261229063520-e463131e9c46 // indirect
 	k8s.io/api v0.37.4 // indirect
 	k8s.io/apimachinery v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect

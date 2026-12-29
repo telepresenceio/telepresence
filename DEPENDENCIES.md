@@ -177,7 +177,7 @@ following Free and Open Source software:
     gopkg.in/evanphx/json-patch.v4                                            v4.13.0                               3-clause BSD license
     gopkg.in/inf.v0                                                           v0.9.1                                3-clause BSD license
     gopkg.in/yaml.v3                                                          v3.0.1                                Apache License 2.0, MIT license
-    gvisor.dev/gvisor                                                         v0.0.0-20261124190646-2bf06df5b1d5    3-clause BSD license, Apache License 2.0, MIT license
+    gvisor.dev/gvisor                                                         v0.0.0-20261229063520-e463131e9c46    3-clause BSD license, Apache License 2.0, MIT license
     helm.sh/helm/v3                                                           v3.22.2                               Apache License 2.0
     k8s.io/api                                                                v0.37.4                               Apache License 2.0
     k8s.io/apiextensions-apiserver                                            v0.37.4                               Apache License 2.0
