@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/blang/semver/v4"
-	"helm.sh/helm/v3/pkg/action"
+	"helm.sh/helm/v4/pkg/action"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 
 	"github.com/telepresenceio/telepresence/v2/charts"

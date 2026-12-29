@@ -8,8 +8,9 @@ import (
 	"github.com/blang/semver/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/engine"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
+	"helm.sh/helm/v4/pkg/engine"
 )
 
 // renderCoreChart renders the embedded telepresence-oss chart with vals coalesced
@@ -25,13 +26,15 @@ func renderCoreChart(t *testing.T, vals map[string]any, withSchema bool) error {
 	if !withSchema {
 		chrt.Schema = nil
 	}
+	caps, err := DefaultCapabilities()
+	require.NoError(t, err)
 	rv, err := chartutil.ToRenderValues(chrt, vals,
-		chartutil.ReleaseOptions{Name: "traffic-manager", Namespace: "ambassador", IsInstall: true},
-		chartutil.DefaultCapabilities)
+		common.ReleaseOptions{Name: "traffic-manager", Namespace: "ambassador", IsInstall: true},
+		caps)
 	if err != nil {
 		return err
 	}
-	_, err = engine.Engine{}.Render(chrt, rv)
+	_, err = engine.Engine{}.RenderWithContext(t.Context(), chrt, rv)
 	return err
 }
 

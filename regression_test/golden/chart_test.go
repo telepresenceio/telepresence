@@ -12,10 +12,13 @@ import (
 	"sync"
 	"testing"
 
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chart/loader"
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/engine"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	"helm.sh/helm/v4/pkg/engine"
+
+	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/helm"
 )
 
 // chartDir is charts/telepresence-oss, resolved relative to this source
@@ -45,6 +48,17 @@ const (
 	releaseNamespace = "rtest-golden"
 )
 
+// defaultCapabilities returns the capabilities that a render in the telepresence
+// binary uses when it has no cluster.
+func defaultCapabilities(t *testing.T) *common.Capabilities {
+	t.Helper()
+	caps, err := helm.DefaultCapabilities()
+	if err != nil {
+		t.Fatalf("default capabilities: %v", err)
+	}
+	return caps
+}
+
 // renderChart renders the chart with vals layered over its own values.yaml
 // defaults (chartutil.CoalesceValues, via ToRenderValues) plus the built-in
 // Capabilities/Release values templates reference (KubeVersion in
@@ -65,12 +79,12 @@ func renderChart(t *testing.T, vals map[string]any) map[string]string {
 		t.Fatalf("load chart: %v", err)
 	}
 	rv, err := chartutil.ToRenderValues(chrt, vals,
-		chartutil.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
-		chartutil.DefaultCapabilities)
+		common.ReleaseOptions{Name: releaseName, Namespace: releaseNamespace, IsInstall: true},
+		defaultCapabilities(t))
 	if err != nil {
 		t.Fatalf("coalesce values: %v", err)
 	}
-	out, err := (engine.Engine{}).Render(chrt, rv)
+	out, err := (engine.Engine{}).RenderWithContext(t.Context(), chrt, rv)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}

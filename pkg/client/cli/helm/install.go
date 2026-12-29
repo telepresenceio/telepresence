@@ -10,13 +10,15 @@ import (
 	"time"
 
 	"github.com/blang/semver/v4"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/chart"
-	"helm.sh/helm/v3/pkg/chartutil"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/cli/values"
-	"helm.sh/helm/v3/pkg/getter"
-	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/common"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/cli/values"
+	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/kube"
+	rcommon "helm.sh/helm/v4/pkg/release/common"
+	release "helm.sh/helm/v4/pkg/release/v1"
 	events "k8s.io/api/events/v1"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/client-go/kubernetes"
@@ -33,10 +35,7 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/version"
 )
 
-const (
-	helmDriver                = "secrets"
-	trafficManagerReleaseName = agentconfig.ManagerAppName
-)
+const trafficManagerReleaseName = agentconfig.ManagerAppName
 
 var GetValuesFunc = GetValues //nolint:gochecknoglobals // extension point
 
@@ -63,7 +62,7 @@ type Request struct {
 	CreateNamespace bool
 	NoHooks         bool
 	Version         string
-	KubeVersion     *chartutil.KubeVersion
+	KubeVersion     *common.KubeVersion
 }
 
 // ManagerNamespace returns the namespace that `telepresence helm install`
@@ -145,18 +144,6 @@ func (hr *Request) Run(ctx context.Context, cr *connector.ConnectRequest) (err e
 	return nil
 }
 
-func getHelmConfig(ctx context.Context, clientGetter genericclioptions.RESTClientGetter, namespace string) (*action.Configuration, error) {
-	helmConfig := &action.Configuration{}
-	err := helmConfig.Init(clientGetter, namespace, helmDriver, func(format string, args ...any) {
-		ctx := clog.With(ctx, "source", "helm")
-		clog.Infof(ctx, format, args...)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return helmConfig, nil
-}
-
 func GetValues(ctx context.Context, req *Request) *Values {
 	clientConfig := client.GetConfig(ctx)
 	imgConfig := clientConfig.Images()
@@ -202,24 +189,33 @@ func GetValues(ctx context.Context, req *Request) *Values {
 	return vs
 }
 
-func timedRun(ctx context.Context, run func(time.Duration) error) error {
+// timedRun returns when run ends, or when the context that it passes to run is
+// cancelled or reaches the TimeoutHelm timeout. In the latter case, run may
+// still be active.
+func timedRun[T any](ctx context.Context, run func(context.Context, time.Duration) (T, error)) (T, error) {
 	timeouts := client.GetConfig(ctx).Timeouts()
 	ctx, cancel := timeouts.TimeoutContext(ctx, client.TimeoutHelm)
 	defer cancel()
 
-	runResult := make(chan error, 1)
+	type result struct {
+		value T
+		err   error
+	}
+	runResult := make(chan result, 1)
 	go func() {
-		runResult <- run(timeouts.Get(client.TimeoutHelm))
+		value, err := run(ctx, timeouts.Get(client.TimeoutHelm))
+		runResult <- result{value: value, err: err}
 	}()
 
 	select {
 	case <-ctx.Done():
-		return client.CheckTimeout(ctx, ctx.Err())
-	case err := <-runResult:
-		if err != nil {
-			err = client.CheckTimeout(ctx, err)
+		var zero T
+		return zero, client.CheckTimeout(ctx, ctx.Err())
+	case r := <-runResult:
+		if r.err != nil {
+			r.err = client.CheckTimeout(ctx, r.err)
 		}
-		return err
+		return r.value, r.err
 	}
 }
 
@@ -240,14 +236,18 @@ func installNew(
 	install := action.NewInstall(helmConfig)
 	install.ReleaseName = releaseName
 	install.Namespace = namespace
-	install.Atomic = true
-	install.Wait = true
+	install.RollbackOnFailure = true
+	install.WaitStrategy = kube.StatusWatcherStrategy
+	install.ForceConflicts = true // applies to leftover objects that the install adopts
 	install.CreateNamespace = req.CreateNamespace
 	install.DisableHooks = req.NoHooks
 	install.KubeVersion = req.KubeVersion
 	install.Version = chrt.Metadata.Version
 	return runManagerHelm(ctx, ki, namespace, releaseName, func(c context.Context, timeout time.Duration) error {
 		install.Timeout = timeout
+		// Only the install's own wait ends with c. The uninstall that follows a
+		// failure gets the same options, and its waits must outlive c.
+		install.WaitOptions = []kube.WaitOption{kube.WithWaitMethodContext(c)}
 		_, err := install.RunWithContext(c, chrt, m)
 		return err
 	})
@@ -256,21 +256,26 @@ func installNew(
 func upgradeExisting(
 	ctx context.Context,
 	ki kubernetes.Interface,
-	existingVer string,
+	existing *release.Release,
 	chrt *chart.Chart,
 	helmConfig *action.Configuration,
 	releaseName, ns string,
 	req *Request,
 	vals *Values,
 ) error {
-	clog.Infof(ctx, "Existing Traffic Manager %s found in namespace %s, upgrading to %s...", existingVer, ns, chrt.Metadata.Version)
+	clog.Infof(ctx, "Existing Traffic Manager %s found in namespace %s, upgrading to %s...", releaseVer(existing), ns, chrt.Metadata.Version)
 	m, err := vals.ToMap()
 	if err != nil {
 		return err
 	}
 	upgrade := action.NewUpgrade(helmConfig)
-	upgrade.Atomic = true
-	upgrade.Wait = true
+	upgrade.RollbackOnFailure = true
+	// No wait context is set here. Helm gives the wait options to the rollback
+	// of a failed upgrade too, and a context that has ended would fail it.
+	upgrade.WaitStrategy = kube.StatusWatcherStrategy
+	// The chart wins over other field managers. The upgrade keeps the apply
+	// method of the release, and Helm rejects this flag for client-side apply.
+	upgrade.ForceConflicts = existing.ApplyMethod == string(release.ApplyMethodServerSideApply)
 	upgrade.Namespace = ns
 	upgrade.ResetValues = req.ResetValues
 	upgrade.ReuseValues = req.ReuseValues
@@ -358,15 +363,23 @@ func runManagerHelm(
 	return err
 }
 
-func uninstallExisting(ctx context.Context, helmConfig *action.Configuration, releaseName, namespace string, req *Request) error {
+// uninstallExisting returns Helm's description of the resources that it left in
+// the cluster, which is empty when there are none.
+func uninstallExisting(
+	ctx context.Context, helmConfig *action.Configuration, releaseName, namespace string, req *Request,
+) (leftovers string, err error) {
 	clog.Infof(ctx, "Uninstalling %s in namespace %s", releaseName, namespace)
 	uninstall := action.NewUninstall(helmConfig)
 	uninstall.DisableHooks = req.NoHooks
-	uninstall.Wait = true
-	return timedRun(ctx, func(timeout time.Duration) error {
+	uninstall.WaitStrategy = kube.StatusWatcherStrategy
+	return timedRun(ctx, func(ctx context.Context, timeout time.Duration) (string, error) {
 		uninstall.Timeout = timeout
-		_, err := uninstall.Run(releaseName)
-		return err
+		uninstall.WaitOptions = []kube.WaitOption{kube.WithWaitContext(ctx)}
+		rsp, err := uninstall.Run(releaseName)
+		if rsp == nil {
+			return "", err
+		}
+		return rsp.Info, err
 	})
 }
 
@@ -402,7 +415,7 @@ func isInstalled(
 			return nil, helmConfig, nil
 		}
 		st := existing.Info.Status
-		if !(st.IsPending() || st == release.StatusUninstalling) {
+		if !(st.IsPending() || st == rcommon.StatusUninstalling) {
 			owner := "unknown"
 			if ow, ok := existing.Config["createdBy"]; ok {
 				owner = ow.(string)
@@ -432,7 +445,7 @@ func ensureIsInstalled(
 			Type:    Uninstall,
 			NoHooks: true,
 		}
-		err := uninstallExisting(ctx, helmConfig, releaseName, namespace, &urq)
+		_, err := uninstallExisting(ctx, helmConfig, releaseName, namespace, &urq)
 		if err != nil {
 			err = fmt.Errorf("failed to clean up leftover release history: %w", err)
 		}
@@ -456,9 +469,9 @@ func ensureIsInstalled(
 
 	// Under various conditions, helm can leave the release history hanging around after the release is gone.
 	// In those cases, uninstalling should clean everything up and leave us ready to install again
-	if existing != nil && (existing.Info.Status != release.StatusDeployed) {
+	if existing != nil && (existing.Info.Status != rcommon.StatusDeployed) {
 		clog.Infof(ctx, "ensureIsInstalled(namespace=%q): current status (status=%q, desc=%q) is not %q, so assuming it's corrupt or stuck; removing it...",
-			namespace, existing.Info.Status, existing.Info.Description, release.StatusDeployed)
+			namespace, existing.Info.Status, existing.Info.Description, rcommon.StatusDeployed)
 		err = cleanFailedState(helmConfig)
 		if err != nil {
 			return err
@@ -493,7 +506,7 @@ func ensureIsInstalled(
 	case req.Type == Upgrade: // replace existing install
 		clog.Infof(ctx, "ensureIsInstalled(namespace=%q): replacing %s from %q to %q...",
 			namespace, releaseName, releaseVer(existing), chrt.Metadata.AppVersion)
-		err = upgradeExisting(ctx, ki, releaseVer(existing), chrt, helmConfig, releaseName, namespace, req, vals)
+		err = upgradeExisting(ctx, ki, existing, chrt, helmConfig, releaseName, namespace, req, vals)
 	default:
 		err = fmt.Errorf(
 			"%s version %q is already installed, use 'telepresence helm upgrade' instead to replace it",
@@ -542,7 +555,11 @@ func ensureIsDeleted(
 		clog.Info(ctx, err.Error())
 		return nil
 	}
-	return uninstallExisting(ctx, helmConfig, releaseName, namespace, req)
+	leftovers, err := uninstallExisting(ctx, helmConfig, releaseName, namespace, req)
+	if leftovers != "" {
+		ioutil.Printf(dos.Stderr(ctx), "Warning: some resources were left in the cluster\n%s", leftovers)
+	}
+	return err
 }
 
 // TrafficManagerVersion resolves the chart/manager version the values imply:

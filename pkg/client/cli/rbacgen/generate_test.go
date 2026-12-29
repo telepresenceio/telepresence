@@ -247,7 +247,10 @@ func TestGenerateInstall_Lifecycle(t *testing.T) {
 	out := generate(t, &InstallRequest{Client: client})
 	role := rulesOf(t, documents(t, out)["Role ambassador/"+InstallName("ambassador")])
 	assert.False(t, hasRule(role, "batch", "jobs", "create"), "a first install creates no hooks")
-	assert.False(t, hasRule(role, "apps", "statefulsets", "patch", "traffic-manager"))
+	assert.True(t, hasRule(role, "apps", "statefulsets", "patch", "traffic-manager"))
+	assert.False(t, hasRule(role, "apps", "statefulsets", "update", "traffic-manager"))
+	assert.True(t, hasRule(role, "apps", "statefulsets", "watch"))
+	assert.True(t, hasRule(role, "", "pods", "list"))
 	for _, ra := range sent() {
 		assert.NotEqual(t, "jobs", ra.Resource)
 	}
@@ -256,8 +259,8 @@ func TestGenerateInstall_Lifecycle(t *testing.T) {
 	out = generate(t, &InstallRequest{Client: client, Verbs: VerbsLifecycle})
 	role = rulesOf(t, documents(t, out)["Role ambassador/"+InstallName("ambassador")])
 	assert.True(t, hasRule(role, "batch", "jobs", "create"))
-	assert.True(t, hasRule(role, "batch", "jobs", "watch", "traffic-manager-migrate-statefulset", "uninstall-agents"))
-	assert.True(t, hasRule(role, "apps", "statefulsets", "patch", "traffic-manager"))
+	assert.True(t, hasRule(role, "batch", "jobs", "watch"))
+	assert.True(t, hasRule(role, "apps", "statefulsets", "update", "traffic-manager"))
 	assert.True(t, hasRule(role, "", "secrets", "delete"))
 	assert.True(t, hasRule(role, "", "serviceaccounts", "create"))
 	assert.False(t, hasRule(role, "", "pods", "create"), "the test hook is left out")

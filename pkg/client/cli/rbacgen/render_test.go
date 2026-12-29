@@ -2,10 +2,13 @@ package rbacgen
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	rbac "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/helm"
 )
@@ -35,6 +38,27 @@ func TestRenderChart_HooksKeptApart(t *testing.T) {
 		assert.NotContains(t, objects, h)
 	}
 	assert.Len(t, r.All(), len(r.Objects)+len(r.Hooks))
+}
+
+// TestRenderChart_KubeVersion pins the Kubernetes version of a render without a
+// cluster, which a cluster test can't reach. The chart grants the
+// traffic-manager create on services only for versions before 1.33.
+func TestRenderChart_KubeVersion(t *testing.T) {
+	r, err := RenderChart(context.Background(), "ambassador", &helm.Values{Namespaces: []string{"ambassador"}})
+	require.NoError(t, err)
+	var found bool
+	for _, o := range r.Objects {
+		if o.GetKind() != "Role" || o.GetName() != "traffic-manager" {
+			continue
+		}
+		found = true
+		var role rbac.Role
+		require.NoError(t, runtime.DefaultUnstructuredConverter.FromUnstructured(o.Object, &role))
+		for _, rule := range role.Rules {
+			assert.False(t, slices.Contains(rule.Resources, "services") && slices.Contains(rule.Verbs, "create"), "%v", rule)
+		}
+	}
+	assert.True(t, found)
 }
 
 func TestDecodeManifests(t *testing.T) {

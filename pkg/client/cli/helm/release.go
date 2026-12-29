@@ -2,11 +2,16 @@ package helm
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v4/pkg/action"
+	ri "helm.sh/helm/v4/pkg/release"
+	rcommon "helm.sh/helm/v4/pkg/release/common"
+	release "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 )
 
@@ -20,51 +25,42 @@ func GetTrafficManagerRelease(ctx context.Context, clientGetter genericclioption
 	return getHelmRelease(ctx, trafficManagerReleaseName, helmConfig)
 }
 
-// getHelmRelease gets the traffic-manager helm release; if it is not found, it will return nil.
-func getHelmRelease(ctx context.Context, releaseName string, helmConfig *action.Configuration) (*release.Release, error) {
-	list := action.NewList(helmConfig)
-	list.Deployed = true
-	list.Failed = true
-	list.Pending = true
-	list.Uninstalled = true
-	list.Uninstalling = true
-	list.SetStateMask()
-	var releases []*release.Release
-	err := timedRun(ctx, func(timeout time.Duration) error {
-		// The List command never times out, so we need to do it here.
-		type rs struct {
-			err error
-			rs  []*release.Release
-		}
-		doneCh := make(chan rs)
-		go func() {
-			rels, err := list.Run()
-			doneCh <- rs{err: err, rs: rels}
-			close(doneCh)
-		}()
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
+// AsRelease returns the concrete release that Helm's actions return as a Releaser.
+func AsRelease(r ri.Releaser) (*release.Release, error) {
+	rel, ok := r.(*release.Release)
+	if !ok {
+		return nil, fmt.Errorf("unsupported release type %T", r)
+	}
+	return rel, nil
+}
 
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case rr := <-doneCh:
-			if rr.err != nil {
-				return rr.err
-			}
-			releases = rr.rs
-			return nil
-		}
+// getHelmRelease returns the last revision of the named release. It returns nil
+// when there is none, and when the status of the last revision is superseded or
+// unknown, because such a revision doesn't describe an installation.
+func getHelmRelease(ctx context.Context, releaseName string, helmConfig *action.Configuration) (*release.Release, error) {
+	releaser, err := timedRun(ctx, func(context.Context, time.Duration) (ri.Releaser, error) {
+		return action.NewGet(helmConfig).Run(releaseName)
 	})
+	if err != nil {
+		if errors.Is(err, driver.ErrReleaseNotFound) {
+			err = nil
+		}
+		return nil, err
+	}
+	rel, err := AsRelease(releaser)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range releases {
-		if r.Name == releaseName {
-			return r, nil
-		}
+	switch st := rel.Info.Status; {
+	case st.IsPending(),
+		st == rcommon.StatusDeployed,
+		st == rcommon.StatusFailed,
+		st == rcommon.StatusUninstalled,
+		st == rcommon.StatusUninstalling:
+		return rel, nil
+	default:
+		return nil, nil
 	}
-	return nil, nil
 }
 
 func releaseVer(rel *release.Release) string {

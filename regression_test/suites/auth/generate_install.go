@@ -53,6 +53,10 @@ func (s *GenerateInstall) Test_Lifecycle() {
 	s.run(generateInstallCase{spec: managers.Default, lifecycle: true})
 }
 
+func (s *GenerateInstall) Test_LifecycleClusterWide() {
+	s.run(generateInstallCase{spec: managers.Default, clusterWide: true, lifecycle: true})
+}
+
 // Test_DefaultManagerNamespace runs generate and verify without
 // --manager-namespace for an identity that can't look anything up. Both must
 // use ambassador, as telepresence helm install does, instead of failing to
@@ -160,5 +164,9 @@ func (s *GenerateInstall) run(c generateInstallCase) {
 		s.Require().NoError(err, "helm upgrade with the generated RBAC should succeed: %s", stderr)
 		_, stderr, err = asInstaller.Run(ctx, "helm", "uninstall", "-n", ns)
 		s.Require().NoError(err, "helm uninstall with the generated RBAC should succeed: %s", stderr)
+		s.NotContains(stderr, "resources were left in the cluster")
+		out, err := r.Kubectl(ctx, ns, "get", "statefulset,configmap", "-l", "app.kubernetes.io/managed-by=Helm", "-o", "name")
+		s.Require().NoError(err)
+		s.Empty(strings.TrimSpace(out), "helm uninstall should remove the objects of the release")
 	}
 }

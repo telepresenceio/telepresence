@@ -6,8 +6,6 @@ import (
 	auth "k8s.io/api/authorization/v1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-
-	"github.com/telepresenceio/telepresence/v2/pkg/client/cli/helm"
 )
 
 // clusterScopedKinds are the chart's kinds that never carry a namespace.
@@ -89,15 +87,11 @@ func VerbAttributes(verb string, objs []*unstructured.Unstructured, managerNames
 	return ras
 }
 
-func createNamespaceAttribute() *auth.ResourceAttributes {
-	return &auth.ResourceAttributes{Verb: "create", Resource: "namespaces"}
-}
-
-func nodeAgentAttributes(managerNamespace string, values *helm.Values) []*auth.ResourceAttributes {
-	if e := values.NodeAgent.Enabled; e != nil && *e {
-		return []*auth.ResourceAttributes{{Verb: "patch", Resource: "namespaces", Name: managerNamespace}}
+func namespaceAttributes(managerNamespace string) []*auth.ResourceAttributes {
+	return []*auth.ResourceAttributes{
+		{Verb: "create", Resource: "namespaces"},
+		{Verb: "patch", Resource: "namespaces", Name: managerNamespace},
 	}
-	return nil
 }
 
 // AttributeKey renders the fields that tell two access reviews apart into a

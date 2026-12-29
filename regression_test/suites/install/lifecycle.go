@@ -72,7 +72,7 @@ func (s *HelmLifecycle) Test_CollidingInstall() {
 }
 
 // Test_BrokenInstallThenCorrected installs with a bogus image tag, expects
-// the failure to name the pod's not-ready reason (helm's --atomic rolls the
+// the failure to name the pod's not-ready reason (helm rolls the
 // failed release back entirely, leaving nothing to upgrade), then installs
 // again with the correct image, which succeeds.
 func (s *HelmLifecycle) Test_BrokenInstallThenCorrected() {
