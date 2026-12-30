@@ -7,7 +7,7 @@ require (
 	github.com/docker/go-plugins-helpers v0.0.0-20240701071450-45e2431495c8
 	github.com/puzpuzpuz/xsync/v4 v4.6.0
 	github.com/telepresenceio/clog v0.0.0-20260114221933-287514cf9831
-	github.com/telepresenceio/telepresence/rpc/v2 v2.35.1
+	github.com/telepresenceio/telepresence/rpc/v2 v2.35.2
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
