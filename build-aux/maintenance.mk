@@ -1,6 +1,7 @@
 
 
-update-dependencies: $(dir $(shell find . -name go.mod))
+# Git worktrees under .claude and build output hold copies of the go.mod files; they are not searched.
+update-dependencies: $(dir $(shell find . \( -path ./.claude -o -path ./build-output \) -prune -o -name go.mod -print))
 	for dir in $?; do\
  		(cd $$dir && \
  		 (go get -u ./... && \
