@@ -20,6 +20,9 @@ concurrency:
 # regression_test/framework/compat's manifest test). The counterpart
 # version is the latest release tag, not a hand-pinned literal.
 #
+# The last step upgrades a traffic-manager that the last Helm 3 client
+# installed, with the client and manager under test.
+#
 # This lives in its own workflow so that the "compatibility test" label
 # never starts the Regression Tests workflow: the merge box resolves the
 # required "regression" context against that workflow's newest check
@@ -69,10 +72,8 @@ jobs:
           container-runtime: containerd
       - name: Build client
         run: make build
-      - name: Build images
-        run: make tel2-image client-image
-      - name: Load images into minikube
-        run: minikube image load ${{env.TELEPRESENCE_REGISTRY}}/tel2:${{env.TELEPRESENCE_SEMVER}}
+      - name: Build and load images into minikube
+        run: make load-images
       - name: Compat-core against the released manager
         timeout-minutes: 30
         shell: bash
@@ -93,6 +94,17 @@ jobs:
         run: |
           set -ex
           make check-regression
+      # 2.35.2 is the last release whose client uses Helm 3, which is what
+      # HelmUpgradeRelease requires of the version that it upgrades from.
+      - name: Upgrade a release that the 2.35.2 client installed
+        timeout-minutes: 20
+        shell: bash
+        env:
+          RTEST_REGISTRY: local
+          RTEST_UPGRADE_FROM: 2.35.2
+        run: |
+          set -ex
+          go test -v -count=1 -timeout=15m -run '^TestInstall$/^HelmUpgradeRelease$' ./regression_test
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

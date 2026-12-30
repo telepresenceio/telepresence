@@ -32,6 +32,12 @@ When a session ended on Linux, a reader of the virtual network interface could s
 With a static <code>namespaces</code> list, the Role of the traffic-manager did not let it patch or update its own <code>traffic-manager</code> ConfigMap. The agent state that <code>agent.maxIdleTime</code> relies on was never saved, and commands written by <code>telepresence revoke</code> were never removed after they ran.
   </Body>
 </Note>
+<Note>
+	<Title type="bugfix">A name resolves within seconds after it starts to exist</Title>
+	<Body>
+The root daemon kept a "no such name" answer for 60 seconds. A Service created right after a failed lookup, or a headless Service whose pod restarted, stayed unresolvable for up to a minute. The root daemon now keeps such an answer for five seconds.
+  </Body>
+</Note>
 ## Version 2.35.2 <span style={{fontSize:'16px'}}>(December 29)</span>
 <Note>
 	<Title type="bugfix">The root daemon refuses a connect request that names no session</Title>

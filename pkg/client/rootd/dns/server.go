@@ -128,11 +128,23 @@ type cacheEntry struct {
 	wait    chan struct{}
 }
 
-// cacheTTL is the time to live for an entry in the local DNS cache.
+// cacheTTL is the time to live for a found answer in the local DNS cache.
 const cacheTTL = 60 * time.Second
 
+// negativeCacheTTL is the time to live for a "no such name" answer in the local DNS cache.
+const negativeCacheTTL = 5 * time.Second
+
 func (dv *cacheEntry) expired() bool {
-	return time.Since(dv.created) > cacheTTL
+	ttl := cacheTTL
+	select {
+	case <-dv.wait:
+		if dv.rCode == dns.RcodeNameError {
+			ttl = negativeCacheTTL
+		}
+	default:
+		// Still resolving, so rCode must not be read.
+	}
+	return time.Since(dv.created) > ttl
 }
 
 func sliceToLower(ss []string) []string {

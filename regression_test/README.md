@@ -216,7 +216,7 @@ every `Unimplemented` fallback chain without real old images.
 `HelmUpgradeRelease` (install area) installs the traffic-manager with the
 released client that `RTEST_UPGRADE_FROM` names, which must be a version that
 uses Helm 3. It then upgrades, intercepts and uninstalls with the built
-client.
+client. The Compatibility Tests workflow runs it with `RTEST_UPGRADE_FROM=2.35.2`.
 
 ## Coverage
 
