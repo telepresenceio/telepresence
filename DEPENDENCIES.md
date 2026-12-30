@@ -32,8 +32,8 @@ following Free and Open Source software:
     github.com/distribution/reference                                         v0.6.0                                Apache License 2.0
     github.com/docker/go-connections                                          v0.8.2                                Apache License 2.0
     github.com/docker/go-units                                                v0.5.0                                Apache License 2.0
-    github.com/dylibso/observe-sdk/go                                         v0.0.0-20240819160327-2d926c5d788a    Apache License 2.0
-    github.com/emicklei/go-restful/v3                                         v3.13.0                               MIT license
+    github.com/dylibso/observe-sdk/go                                         v0.0.0-20261201172724-5fbb2d7a8da4    Apache License 2.0
+    github.com/emicklei/go-restful/v3                                         v3.14.0                               MIT license
     github.com/evanphx/json-patch/v5                                          v5.9.11                               3-clause BSD license
     github.com/exponent-io/jsonpath                                           v0.0.0-20210407135951-1de76d718b3f    MIT license
     github.com/extism/go-sdk                                                  v1.7.1                                3-clause BSD license
@@ -41,31 +41,33 @@ following Free and Open Source software:
     github.com/fatih/color                                                    v1.19.0                               MIT license
     github.com/fclairamb/ftpserverlib                                         v0.35.1                               MIT license
     github.com/felixge/httpsnoop                                              v1.1.0                                MIT license
-    github.com/fluxcd/cli-utils                                               v1.2.2                                Apache License 2.0
+    github.com/fluxcd/cli-utils                                               v1.2.3                                Apache License 2.0
     github.com/fsnotify/fsnotify                                              v1.10.1                               3-clause BSD license
     github.com/fxamacker/cbor/v2                                              v2.10.0                               MIT license
     github.com/go-errors/errors                                               v1.5.1                                MIT license
     github.com/go-gorp/gorp/v3                                                v3.1.0                                MIT license
     github.com/go-logr/logr                                                   v1.4.4                                Apache License 2.0
     github.com/go-logr/stdr                                                   v1.2.2                                Apache License 2.0
-    github.com/go-openapi/jsonpointer                                         v1.0.5                                Apache License 2.0
+    github.com/go-openapi/core/json                                           v0.0.5                                Apache License 2.0
+    github.com/go-openapi/go-yaml                                             v0.1.0                                3-clause BSD license, Apache License 2.0
+    github.com/go-openapi/jsonpointer                                         v1.0.6                                Apache License 2.0
     github.com/go-openapi/jsonreference                                       v1.0.5                                Apache License 2.0
-    github.com/go-openapi/swag                                                v0.27.1                               Apache License 2.0
-    github.com/go-openapi/swag/cmdutils                                       v0.27.1                               Apache License 2.0
+    github.com/go-openapi/swag                                                v0.31.0                               Apache License 2.0
+    github.com/go-openapi/swag/cmdutils                                       v0.31.0                               Apache License 2.0
     github.com/go-openapi/swag/conv                                           v0.31.0                               Apache License 2.0
-    github.com/go-openapi/swag/fileutils                                      v0.27.1                               Apache License 2.0
+    github.com/go-openapi/swag/fileutils                                      v0.31.0                               Apache License 2.0
     github.com/go-openapi/swag/jsonutils                                      v0.31.0                               Apache License 2.0
-    github.com/go-openapi/swag/loading                                        v0.27.1                               Apache License 2.0
-    github.com/go-openapi/swag/mangling                                       v0.27.1                               Apache License 2.0
-    github.com/go-openapi/swag/netutils                                       v0.27.1                               Apache License 2.0
+    github.com/go-openapi/swag/loading                                        v0.31.0                               Apache License 2.0
+    github.com/go-openapi/swag/mangling                                       v0.31.0                               Apache License 2.0
+    github.com/go-openapi/swag/netutils                                       v0.31.0                               Apache License 2.0
     github.com/go-openapi/swag/pools                                          v0.31.0                               Apache License 2.0
-    github.com/go-openapi/swag/stringutils                                    v0.27.1                               Apache License 2.0
+    github.com/go-openapi/swag/stringutils                                    v0.31.0                               Apache License 2.0
     github.com/go-openapi/swag/typeutils                                      v0.31.0                               Apache License 2.0
-    github.com/go-openapi/swag/yamlutils                                      v0.27.1                               Apache License 2.0
+    github.com/go-openapi/swag/yamlutils                                      v0.31.0                               Apache License 2.0
     github.com/go-viper/mapstructure/v2                                       v2.6.0                                MIT license
     github.com/gobwas/glob                                                    v1.1.0                                MIT license
     github.com/godbus/dbus/v5                                                 v5.2.4                                2-clause BSD license
-    github.com/gofrs/flock                                                    v0.13.0                               3-clause BSD license
+    github.com/gofrs/flock                                                    v0.13.2                               3-clause BSD license
     github.com/gogo/protobuf                                                  v1.3.2                                3-clause BSD license
     github.com/google/btree                                                   v1.1.3                                Apache License 2.0
     github.com/google/gnostic-models                                          v0.7.3                                Apache License 2.0
@@ -77,8 +79,8 @@ following Free and Open Source software:
     github.com/gosuri/uitable                                                 v0.0.4                                MIT license
     github.com/grpc-ecosystem/go-grpc-middleware/v2                           v2.3.4                                Apache License 2.0
     github.com/hectane/go-acl                                                 v1.0.0                                MIT license
-    github.com/huandu/xstrings                                                v1.8.0                                MIT license
-    github.com/ianlancetaylor/demangle                                        v0.0.0-20240805132620-81f5be970eca    3-clause BSD license
+    github.com/huandu/xstrings                                                v1.8.1                                MIT license
+    github.com/ianlancetaylor/demangle                                        v0.0.0-20261226182539-4e10dda821ee    3-clause BSD license
     github.com/inconshreveable/mousetrap                                      v1.1.0                                Apache License 2.0
     github.com/jlaffaye/ftp                                                   v0.2.4                                ISC license
     github.com/jmoiron/sqlx                                                   v1.4.0                                MIT license
@@ -160,7 +162,7 @@ following Free and Open Source software:
     go.opentelemetry.io/otel/log                                              v1.48.0                               3-clause BSD license, Apache License 2.0
     go.opentelemetry.io/otel/metric                                           v1.48.0                               3-clause BSD license, Apache License 2.0
     go.opentelemetry.io/otel/trace                                            v1.48.0                               3-clause BSD license, Apache License 2.0
-    go.opentelemetry.io/proto/otlp                                            v1.11.0                               Apache License 2.0
+    go.opentelemetry.io/proto/otlp                                            v1.12.0                               Apache License 2.0
     go.yaml.in/yaml/v2                                                        v2.4.5                                Apache License 2.0, MIT license
     go.yaml.in/yaml/v3                                                        v3.0.6                                Apache License 2.0, MIT license
     go.yaml.in/yaml/v4                                                        v4.0.0                                Apache License 2.0, MIT license
@@ -181,7 +183,7 @@ following Free and Open Source software:
     google.golang.org/protobuf                                                v1.36.12                              3-clause BSD license
     gopkg.in/evanphx/json-patch.v4                                            v4.13.0                               3-clause BSD license
     gopkg.in/inf.v0                                                           v0.9.1                                3-clause BSD license
-    gvisor.dev/gvisor                                                         v0.0.0-20261229063520-e463131e9c46    3-clause BSD license, Apache License 2.0, MIT license
+    gvisor.dev/gvisor                                                         v0.0.0-20261230075105-b7ef2534a0ae    3-clause BSD license, Apache License 2.0, MIT license
     helm.sh/helm/v4                                                           v4.3.3                                Apache License 2.0
     k8s.io/api                                                                v0.37.4                               Apache License 2.0
     k8s.io/apiextensions-apiserver                                            v0.37.4                               Apache License 2.0
@@ -198,7 +200,7 @@ following Free and Open Source software:
     k8s.io/streaming                                                          v0.37.4                               Apache License 2.0
     k8s.io/utils                                                              v0.0.0-20261228143213-df350c747765    3-clause BSD license, Apache License 2.0
     oras.land/oras-go/v2                                                      v2.7.1                                Apache License 2.0
-    sigs.k8s.io/controller-runtime                                            v0.25.2                               Apache License 2.0
+    sigs.k8s.io/controller-runtime                                            v0.25.3                               Apache License 2.0
     sigs.k8s.io/json                                                          v0.0.0-20260909141634-11ed52e25bc5    3-clause BSD license, Apache License 2.0
     sigs.k8s.io/kustomize/api                                                 v0.21.2                               Apache License 2.0
     sigs.k8s.io/kustomize/kyaml                                               v0.21.2                               Apache License 2.0
