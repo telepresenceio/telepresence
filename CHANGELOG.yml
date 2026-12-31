@@ -24,6 +24,20 @@
 #
 # For older changes, see CHANGELOG.OLD.md
 items:
+  - version: 2.36.1
+    date: (TBD)
+    notes:
+      - type: bugfix
+        title: Environment files for cmd and PowerShell keep special characters
+        body: >-
+          With <code>--env-syntax cmd</code>, names and values were written
+          without escaping, so cmd cut a URL at <code>&amp;</code> and read
+          an encoded password such as <code>p%40ss</code> as
+          <code>p0ss</code>. With <code>--env-syntax ps</code>, PowerShell
+          rejected the whole file when a variable name contained a dash, or
+          a value contained a typographic apostrophe. The files are now
+          written so that both shells read every value verbatim.
+        docs: reference/environment
   - version: 2.36.0
     date: 2026-12-31
     notes:
