@@ -194,8 +194,9 @@ for now.
   `Annotations`, `Resources`, `AppProtocol`, `MaxUnavailable` (Deployment
   rolling-update setting), `MinAvailable` (adds a PodDisruptionBudget),
   `ReadyDelaySeconds` (Deployment only: adds a sidecar that keeps the pod
-  not Ready for that long) and `InitDelaySeconds` (Deployment only: adds an
-  init container that sleeps that long).
+  not Ready for that long), `InitDelaySeconds` (Deployment only: adds an
+  init container that sleeps that long) and `ShellSidecar` (Deployment only:
+  adds a root `shell` sidecar that shares the pod's process namespace).
 - **No hard-coded ports.** Local listeners bind `:0` (`s.LocalEcho()`);
   the only fixed numbers are external facts (the echo image's 8080, a
   NodePort under test) and must say so.

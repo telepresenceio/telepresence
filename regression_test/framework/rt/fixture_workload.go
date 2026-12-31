@@ -118,7 +118,7 @@ func workloadKey(ns string, tpl workloads.Template) string {
 	}
 	return fmt.Sprintf("workload|%s|%s|%s|%d|%s|%s|headless=%t|noservice=%t|udp=%t|extra=%s|annotations=%s|"+
 		"resources=%s,%s,%s,%s|appprotocol=%s|configvolume=%s,%s,%s,%s|env=%s|extracontainers=%s|"+
-		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d|numerictargetport=%t",
+		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d|numerictargetport=%t|shellsidecar=%t",
 		ns, tpl.Name, tpl.Kind, tpl.Replicas, tpl.Image, tpl.SvcName,
 		tpl.Headless, tpl.NoService, tpl.UDP, strings.Join(extra, ","), strings.Join(annos, ","),
 		tpl.Resources.Requests.CPU, tpl.Resources.Requests.Memory,
@@ -126,7 +126,7 @@ func workloadKey(ns string, tpl workloads.Template) string {
 		tpl.ConfigVolume.Name, tpl.ConfigVolume.Key, tpl.ConfigVolume.Content, tpl.ConfigVolume.MountPath,
 		strings.Join(env, ","), strings.Join(extraContainers, ";"),
 		tpl.MaxUnavailable, tpl.MinAvailable, tpl.ReadyDelaySeconds, tpl.InitDelaySeconds,
-		tpl.NumericTargetPort)
+		tpl.NumericTargetPort, tpl.ShellSidecar)
 }
 
 func provisionWorkload(e Env, ns string, tpl workloads.Template) (*Workload, error) {

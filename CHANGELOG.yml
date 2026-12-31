@@ -38,6 +38,19 @@ items:
           a value contained a typographic apostrophe. The files are now
           written so that both shells read every value verbatim.
         docs: reference/environment
+      - type: bugfix
+        title: Connections do not wait for a traffic-agent that does not answer
+        body: >-
+          While the client connected to one traffic-agent pod, every other new
+          connection and name lookup from the workstation waited for that
+          attempt. An attempt to reach a pod that was gone lasted up to
+          <code>timeouts.trafficAgentConnect</code>, 15 seconds by default, so
+          a rollout of intercepted or replaced workloads could stop all new
+          connections for minutes. An attempt to connect to one traffic-agent
+          now delays only the connections that need that agent, and removing
+          a pod cancels the attempt. Reported by
+          <code>jordan-barbosa-lendbuzz</code>.
+        docs: https://github.com/telepresenceio/telepresence/issues/4449
   - version: 2.36.0
     date: 2026-12-31
     notes:
