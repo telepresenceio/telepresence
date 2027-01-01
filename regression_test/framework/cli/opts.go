@@ -15,6 +15,12 @@ func Port(local int, remote string) InterceptOpt {
 	return func() []string { return []string{"--port", fmt.Sprintf("%d:%s", local, remote)} }
 }
 
+// Address sets --address, the host that the intercepted traffic is delivered
+// to.
+func Address(host string) InterceptOpt {
+	return func() []string { return []string{"--address", host} }
+}
+
 // MountFalse sets --mount false, disabling filesystem mounting.
 func MountFalse() InterceptOpt {
 	return func() []string { return []string{"--mount", "false"} }
@@ -39,6 +45,11 @@ func HTTPPathPrefix(p string) InterceptOpt {
 // Container sets --container name.
 func Container(name string) InterceptOpt {
 	return func() []string { return []string{"--container", name} }
+}
+
+// Service sets --service name.
+func Service(name string) InterceptOpt {
+	return func() []string { return []string{"--service", name} }
 }
 
 // WorkloadFlag sets --workload name.

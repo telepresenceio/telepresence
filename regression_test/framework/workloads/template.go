@@ -92,6 +92,13 @@ type Template struct {
 	// no equivalent block, since no suite needs a multi-container workload
 	// of those kinds yet.
 	ExtraContainers []ExtraContainer
+	// UnnamedPorts omits the app container's port name and renders the primary
+	// Service port's targetPort as the port number. Rendered for the
+	// Deployment and ReplicaSet kinds.
+	UnnamedPorts bool
+	// ExtraServices are additional Services selecting the workload's pods.
+	// Rendered for the Deployment and ReplicaSet kinds.
+	ExtraServices []ExtraService
 	// MaxUnavailable, when non-zero, sets the Deployment's rolling-update
 	// maxUnavailable. Rendered for the Deployment kind only.
 	MaxUnavailable int
@@ -191,10 +198,19 @@ func (t Template) DataSeedPath() string { return DataVolumeMountPath + "/" + Dat
 // DataSeedContent is the content of the seeded file.
 func (t Template) DataSeedContent() string { return DataVolumeSeedContent }
 
+// ExtraService is a Service with one port, named like the Service, whose
+// targetPort is the number Port.
+type ExtraService struct {
+	Name string
+	Port int32
+	UDP  bool
+}
+
 // ExtraContainer is an additional container in a Deployment/ReplicaSet pod,
-// alongside the app container: the same echo image, listening on Port (via
-// the same PORTS env mechanism Template's own ports use), its own Env vars,
-// and, when ConfigVolume is non-zero, its own ConfigMap and read-only mount.
+// alongside the app container: the same image (or, when UDPEcho is set, the
+// UDP-echo image), listening on Port (via the same PORTS env mechanism
+// Template's own ports use), its own Env vars, and, when ConfigVolume is
+// non-zero, its own ConfigMap and read-only mount.
 type ExtraContainer struct {
 	Name         string
 	Port         int32
@@ -205,7 +221,12 @@ type ExtraContainer struct {
 	ServicePort string
 	// ReadinessProbe adds an HTTP readiness probe on Port.
 	ReadinessProbe bool
+	// UDPEcho runs the UDP-echo image, with Port declared as UDP.
+	UDPEcho bool
 }
+
+// UDPEchoImage returns the UDP-echo image, for use by templates.
+func (c ExtraContainer) UDPEchoImage() string { return udpEchoImage }
 
 // VolumeName is the pod volume name c's ConfigVolume mounts under: distinct
 // per container name, so the app container's own "rtest-config" volume and

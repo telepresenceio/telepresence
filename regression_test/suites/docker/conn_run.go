@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/telepresenceio/telepresence/v2/regression_test/framework/cli"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/managers"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/rt"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/workloads"
@@ -175,4 +178,26 @@ func (s *DockerConnRun) Test_ServiceAccountMountPresent() {
 		"--rm", "-i", "busybox", "ls", serviceAccountMountPath)
 	s.Require().NoError(err, "intercept --docker-run: %s", stderr)
 	s.Contains(stdout, "namespace", "serviceaccount mount should list its namespace entry")
+}
+
+// Test_HandlerInPodSubnet proves that a containerized daemon delivers
+// intercepted traffic to a handler whose --address is in the cluster's pod
+// subnet. The echo server names the pod that serves a request.
+func (s *DockerConnRun) Test_HandlerInPodSubnet() {
+	t := s.T()
+	ctx := s.Ctx()
+	conn := s.Connect(rt.ConnNamed(connRunName), rt.ConnDocker())
+	wl := s.Workload(workloads.Echo("connrun-handler"))
+	handler := s.Workload(workloads.Echo("connrun-handler-target"))
+	podName, podIP := rt.RunningPod(t, ctx, handler)
+
+	a := conn.Intercept(t, wl, cli.Address(podIP.String()),
+		cli.Port(handler.Port, strconv.Itoa(wl.Port)), cli.MountFalse())
+	defer a.Detach(t)
+
+	s.Require().Eventually(func() bool {
+		stdout, _, err := s.CLI().Run(ctx, "docker-run", "--use", connRunName, "--rm", "-i",
+			"busybox", "wget", "-q", "-O", "-", "-T", "5", wl.ServiceURL())
+		return err == nil && strings.Contains(stdout, "Request served by "+podName)
+	}, connRunPollTimeout, connRunPollInterval, "%s was not served by pod %s", wl.ServiceURL(), podName)
 }

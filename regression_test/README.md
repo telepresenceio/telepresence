@@ -193,6 +193,11 @@ for now.
   `EchoMultiPort`, `EchoReplicas`, `EchoWithConfigVolume`; templates take
   `Annotations`, `Resources`, `AppProtocol`, `MaxUnavailable` (Deployment
   rolling-update setting), `MinAvailable` (adds a PodDisruptionBudget),
+  `UnnamedPorts` (Deployment and ReplicaSet: the app container's port has no
+  name and the Service targets it by number), `ExtraServices` (Deployment and
+  ReplicaSet: more one-port Services for the same pods), `ExtraContainers`
+  (Deployment and ReplicaSet: sidecars on their own ports; `UDPEcho` makes a
+  sidecar a UDP-echo server),
   `ReadyDelaySeconds` (Deployment only: adds a sidecar that keeps the pod
   not Ready for that long), `InitDelaySeconds` (Deployment only: adds an
   init container that sleeps that long) and `ShellSidecar` (Deployment only:

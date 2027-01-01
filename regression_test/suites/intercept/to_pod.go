@@ -44,6 +44,36 @@ func init() {
 	rt.Register(&ToPod{}, rt.InArea("intercept"), rt.NeedsManager(managers.Default))
 }
 
+// Test_ToPodForwardsUDPPort intercepts a workload with a UDP-echo sidecar on
+// a port that no Service exposes, requests a --to-pod <port>/UDP forward, and
+// asserts that datagrams sent to localhost are answered by the sidecar.
+func (s *ToPod) Test_ToPodForwardsUDPPort() {
+	t := s.T()
+	conn := s.Connect()
+	port := freeUDPPort(t)
+
+	tpl := workloads.Echo("to-pod-udp")
+	tpl.ExtraContainers = []workloads.ExtraContainer{{Name: "udp-sidecar", Port: int32(port), UDPEcho: true}}
+	wl := s.Workload(tpl)
+	ls := s.LocalEcho()
+
+	a := conn.Intercept(t, wl, rt.ToLocal(ls, "http"), cli.MountFalse(), cli.ToPod(fmt.Sprintf("%d/UDP", port)))
+	defer a.Detach(t)
+
+	rt.RoutedToLocal(t, wl.ServiceURL(), ls)
+
+	addr := fmt.Sprintf("localhost:%d", port)
+	first := "first to-pod datagram"
+	udpConn, err := dialUDPExpecting(addr, first, udpEchoReplyPrefix+first)
+	s.Require().NoError(err)
+	defer udpConn.Close()
+
+	second := "a slightly longer second to-pod datagram"
+	reply, err := udpExchange(udpConn, second)
+	s.Require().NoError(err, "UDP exchange with %s", addr)
+	s.Equal(udpEchoReplyPrefix+second, reply)
+}
+
 // Test_ToPodForwardsRequestedPorts intercepts a workload with three sidecar
 // echo containers on distinct free local ports, requests --to-pod forwards
 // for the first two, and asserts those two eventually answer over HTTP on
