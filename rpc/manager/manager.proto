@@ -381,9 +381,13 @@ message SessionInfo {
   string manager_install_id = 2;
 
   // The domain of the cluster, ending with a dot, e.g. "cluster.local.".
-  // Set by the traffic-manager in the answer to ArriveAsAgent, and nowhere
-  // else.
+  // It is a cluster domain only in the answer to ArriveAsAgent. A
+  // traffic-manager older than 2.37.0 sends another value in this field in
+  // the answer to ArriveAsClient, so the field must be ignored in every
+  // other SessionInfo.
   optional string cluster_domain = 3;
+
+  reserved "install_id";
 }
 
 message AgentsRequest {
@@ -794,7 +798,7 @@ message LookupRequest {
   // Client session
   SessionInfo session = 1;
 
-  // The name to use for the LookupIP request.
+  // The name to look up.
   string name = 2;
 
   // Ask only the candidate names that are inside the cluster domain.

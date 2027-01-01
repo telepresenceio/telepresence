@@ -1493,8 +1493,10 @@ type SessionInfo struct {
 	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	ManagerInstallId string                 `protobuf:"bytes,2,opt,name=manager_install_id,json=managerInstallId,proto3" json:"manager_install_id,omitempty"`
 	// The domain of the cluster, ending with a dot, e.g. "cluster.local.".
-	// Set by the traffic-manager in the answer to ArriveAsAgent, and nowhere
-	// else.
+	// It is a cluster domain only in the answer to ArriveAsAgent. A
+	// traffic-manager older than 2.37.0 sends another value in this field in
+	// the answer to ArriveAsClient, so the field must be ignored in every
+	// other SessionInfo.
 	ClusterDomain *string `protobuf:"bytes,3,opt,name=cluster_domain,json=clusterDomain,proto3,oneof" json:"cluster_domain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3644,7 +3646,7 @@ type LookupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Client session
 	Session *SessionInfo `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	// The name to use for the LookupIP request.
+	// The name to look up.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Ask only the candidate names that are inside the cluster domain.
 	ClusterOnly   bool `protobuf:"varint,3,opt,name=cluster_only,json=clusterOnly,proto3" json:"cluster_only,omitempty"`
@@ -5962,13 +5964,14 @@ const file_manager_manager_proto_rawDesc = "" +
 	"\n" +
 	"intercepts\x18\x03 \x03(\v2#.telepresence.manager.InterceptInfoR\n" +
 	"intercepts\x127\n" +
-	"\x06agents\x18\x04 \x03(\v2\x1f.telepresence.manager.AgentInfoR\x06agents\"\x99\x01\n" +
+	"\x06agents\x18\x04 \x03(\v2\x1f.telepresence.manager.AgentInfoR\x06agents\"\xa5\x01\n" +
 	"\vSessionInfo\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12,\n" +
 	"\x12manager_install_id\x18\x02 \x01(\tR\x10managerInstallId\x12*\n" +
 	"\x0ecluster_domain\x18\x03 \x01(\tH\x00R\rclusterDomain\x88\x01\x01B\x11\n" +
-	"\x0f_cluster_domain\"l\n" +
+	"\x0f_cluster_domainR\n" +
+	"install_id\"l\n" +
 	"\rAgentsRequest\x12;\n" +
 	"\asession\x18\x01 \x01(\v2!.telepresence.manager.SessionInfoR\asession\x12\x1e\n" +
 	"\n" +
