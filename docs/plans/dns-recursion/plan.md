@@ -221,11 +221,29 @@ The library does not read the `rotate` option. The new function ignores it.
 - `Lookup` (`cmd/traffic/cmd/agent/server.go`) calls the new function and
   passes the mark from the request.
 - The traffic-agent does not know the cluster domain today. It gets it
-  from the traffic-manager when it connects. `ArriveAsAgent` answers with a
-  `SessionInfo`, which already carries `manager_install_id` in that way. It
-  gets one more optional field for the cluster domain. See decision D1.
+  from the traffic-manager when it connects, in the `SessionInfo` that
+  answers `ArriveAsAgent`. See "The cluster domain for the traffic-agent"
+  below.
+- The traffic-agent keeps the cluster domain and clears the field in the
+  `SessionInfo` that it stores, so the value is not sent back in later
+  calls.
 - A traffic-agent that did not get a cluster domain treats a marked request
   as an unmarked one.
+
+### The cluster domain for the traffic-agent
+
+`SessionInfo` has an optional field number 3, `install_id`. The
+traffic-manager sets it to the client's own installation id in the answer
+to `ArriveAsClient`. Nothing in this repository reads it. It was added in
+2022 and the only code that touches it is the line that sets it.
+
+The plan reuses that field:
+
+- Field 3 is renamed to `cluster_domain`. A rename does not change the
+  wire format.
+- The traffic-manager sets it in the answer to `ArriveAsAgent`, and only
+  there. It stops setting it for a client.
+- The traffic-agent reads it, keeps the value, and clears the field.
 - Node agents are not used for lookups today (`GetRandomAgent` skips them),
   so they need no change.
 
@@ -276,6 +294,18 @@ With the setting on:
 | new | on | new | the design above |
 | new | on | old | the field is ignored. An unknown name loops. Today this mix answers in 0.5 s, because the guess still exists |
 | new | on | new traffic-agent, old traffic-manager | the traffic-agent gets no cluster domain and asks all candidates. An unknown name loops |
+
+Field 3 of `SessionInfo` across versions:
+
+| Sender | Receiver | What happens |
+|--------|----------|--------------|
+| new traffic-manager | old client | the field is not set. No released client reads it |
+| old traffic-manager | new client | the field holds the install id under the new name. A client never reads it |
+| old traffic-manager | new traffic-agent | the field is not set. See the row above |
+| new traffic-manager | old traffic-agent | the field holds the cluster domain. The old traffic-agent ignores it and sends it back, and the traffic-manager does not read it |
+
+The client stores its `SessionInfo` as JSON in its cache. The key of field
+3 changes with the rename. Nothing reads that value.
 | old | any | new | the field is absent. All candidates are asked. The old client's own check works as today |
 
 The third row is accepted: on a local setup the traffic-manager and the
@@ -342,7 +372,7 @@ the fix is verified on kind-dev.
 
 | Id | Question | My recommendation |
 |----|----------|-------------------|
-| D1 | How the traffic-agent gets the cluster domain when it connects | One optional field in `SessionInfo`, set in the answer to `ArriveAsAgent`. `manager_install_id` is delivered in the same way. The other choice is a new call that the traffic-agent makes after it has arrived |
+| D1 | Field 3 of `SessionInfo` gets a new meaning. Code outside this repository that reads it as an install id, such as a fork or a private traffic-manager, would get an empty value from a new traffic-manager | Accept it. Nothing in this repository reads the field |
 | D2 | Version | 2.37.0. It replaces the lookup code on every cluster and changes what a setting does, which is more than a patch |
 | D3 | A user cannot turn the setting off in `config.yml` when the chart turns it on | Accept it. The chart is the place to turn it off, with `client.dns.recursionCheck=false`. The other choice is a setting with three states, which changes the config type |
 
@@ -370,13 +400,14 @@ the fix is verified on kind-dev.
 ## Work items
 
 1. `rpc/manager`: the new true or false field in `LookupRequest` and
-   `DNSRequest`, and the cluster domain in `SessionInfo`.
+   `DNSRequest`. Rename field 3 of `SessionInfo` to `cluster_domain`.
 2. `pkg/dnsproxy`: the direct lookup function and its unit tests. Remove
    `Lookup`, `lookupIP`, `useLookupName`, `svcFQN` and what only they use.
-3. Traffic-manager: call the function in `Lookup` and `LookupDNS`. Give
-   the cluster domain to an arriving traffic-agent.
-4. Traffic-agent: keep the cluster domain from the arrival, call the
-   function in `Lookup`.
+3. Traffic-manager: call the function in `Lookup` and `LookupDNS`. Set
+   the cluster domain in the answer to `ArriveAsAgent`, and stop setting
+   field 3 in the answer to `ArriveAsClient`.
+4. Traffic-agent: keep the cluster domain from the arrival and clear the
+   field, call the function in `Lookup`.
 5. Root daemon: the kind of name, the mark in both requests when the
    setting is on, and the unit test. Remove the probe and the guess.
 6. Chart: the named template for the route controller's enablement, the
