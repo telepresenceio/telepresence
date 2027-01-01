@@ -82,49 +82,54 @@ each route controller template. It moves to one named template in
 The chart resolves the value to true or false and hands it to the
 traffic-manager as an environment setting.
 
-### The resolver
+### The lookup
 
-One new function in `pkg/dnsproxy` returns a `*net.Resolver` for the given
-cluster domain. The traffic-manager and the traffic-agent both use it when
-the gate is on.
+One new function in `pkg/dnsproxy` resolves a name and a record type by
+asking the pod's DNS server directly. It uses the `miekg/dns` library,
+which the traffic-manager and the traffic-agent already link. They both
+call it when the gate is on.
 
-It is Go's own resolver (`PreferGo: true`) with a `Dial` hook. Go's resolver
-still does everything it does today: it reads the pod's `/etc/hosts` and
-`/etc/resolv.conf`, applies the search list and `ndots`, and walks the
-candidates in order. The hook wraps the connection to the DNS server and
-looks at each outgoing question:
+1. Look the name up in the pod's `/etc/hosts`. A match is the answer. This
+   keeps `hostAliases` working.
+2. Read the pod's `/etc/resolv.conf` with `dns.ClientConfigFromFile`:
+   servers, search list and `ndots`.
+3. Get the candidate names from `ClientConfig.NameList`. It returns them in
+   the order that a resolver tries them. The library wrote it after Go's own
+   logic, so the rules are not copied here.
+4. Drop every candidate that is outside the cluster domain. A reverse name
+   (`in-addr.arpa`, `ip6.arpa`) is kept.
+5. Ask the DNS server for each remaining candidate, in order, until one
+   gives an answer. A lookup of addresses asks for A and AAAA. An answer
+   that was cut short is asked again over TCP.
 
-- A name inside the cluster domain passes through to the DNS server.
-- A reverse name (`in-addr.arpa`, `ip6.arpa`) passes through.
-- Any other name gets a "not found" answer made on the spot. Nothing is
-  sent.
+The function knows every name before it sends it, so no query leaves the
+pod for a name that CoreDNS would forward.
 
-The result is the answer that the pod itself would get, minus the queries
-that CoreDNS would have forwarded. These keep working, because the resolver
-logic is unchanged:
+The result is the answer that the pod itself would get, minus the upstream
+step. These keep working:
 
 - the pod's namespace (`foo` becomes `foo.<pod-ns>.svc.cluster.local`)
 - extra search domains from `dnsConfig.searches`, when they lie inside the
   cluster domain
-- `hostAliases`, which Go's resolver reads from `/etc/hosts` before it asks
-  any DNS server
+- `hostAliases`
 - the order for a two-label name such as `web-0.nginx`: the pod of a
   headless service in the own namespace first, then service `web-0` in
   namespace `nginx`
 
-I considered building the candidate list by hand from `resolv.conf`
-instead. That copies logic which Go's resolver already has, and it needs
-its own reader for `/etc/hosts`. The hook is less code and cannot drift
-from the resolver.
+With the gate off, both callers keep today's code, which uses Go's
+resolver. A remote cluster sees no change.
+
+I first planned to keep Go's resolver and trap its queries on the
+connection to the DNS server. That decodes each query a second time only to
+learn a name that the caller already had. The direct lookup avoids it.
 
 ### Traffic-manager
 
-- `Lookup` (`cmd/traffic/cmd/manager/service.go`) uses the new resolver when
-  the gate is on, and `net.DefaultResolver` otherwise. The rule that appends
-  the client's namespace to a single-label name stays.
-- `LookupDNS` goes through `dnsproxy.Lookup`, which creates its own
-  `net.Resolver`. It takes the resolver as an argument instead, so the other
-  record types follow the same gate.
+- `Lookup` (`cmd/traffic/cmd/manager/service.go`) calls the new function
+  when the gate is on. The rule that appends the client's namespace to a
+  single-label name stays.
+- `LookupDNS` calls the new function with the asked record type when the
+  gate is on, and returns the records as the DNS server gave them.
 - The traffic-manager already knows the cluster domain.
 
 ### Traffic-agent
@@ -132,7 +137,7 @@ from the resolver.
 - The agent config (`agentconfig.Sidecar`) gets the gate and the cluster
   domain. The generator (`pkg/agentmap/generator.go`) already has the
   cluster domain and gets the gate from the traffic-manager's environment.
-- `Lookup` (`cmd/traffic/cmd/agent/server.go`) uses the new resolver when
+- `Lookup` (`cmd/traffic/cmd/agent/server.go`) calls the new function when
   the gate is on.
 - Node agents are not used for lookups today (`GetRandomAgent` skips them),
   so they need no change.
@@ -201,9 +206,11 @@ cluster:
 Chart test in `regression_test/golden`: the gate is on for a local
 registry, off for `ghcr.io`, and follows an explicit `true` or `false`.
 
-One unit test for the `Dial` hook: it passes a cluster name through and
-answers an outside name itself, over both UDP and TCP framing. The cluster
-path cannot show which queries were never sent, so this needs a unit test.
+One unit test for the new function, against a DNS server that the test
+starts itself: the candidates inside the cluster domain are asked in order,
+no other name reaches the server, and a name in the hosts file is answered
+without a query. The cluster path cannot show which queries were never
+sent, so this needs a unit test.
 
 Tests 1 and 2 only prove the fix on a cluster that loops. CI runs on
 minikube with a local registry. Whether that setup loops is not known, so
@@ -232,10 +239,11 @@ the fix is verified on kind-dev.
 
 ## Not verified yet
 
-- That Go's resolver hands every query to the `Dial` hook in a form the
-  hook can read in one piece. The Go documentation says a `PacketConn` gets
-  one message per packet and any other connection gets length-prefixed
-  messages. The unit test covers both.
+- The new function itself. Nothing of it is built. The two library
+  functions it relies on exist in the version in use, 1.1.74.
+- Whether a pod with a mesh sidecar answers the direct queries in the same
+  way as queries from Go's resolver. Both go to the server in
+  `resolv.conf`, so I expect no difference.
 - Whether the loop also exists for reverse lookups. They pass through
   unchanged in this plan.
 - Whether a change of the agent config restarts the pods that already have
@@ -248,11 +256,10 @@ the fix is verified on kind-dev.
 
 1. Chart: the named template for "local cluster", the new value, the
    schema, the environment setting, the golden test.
-2. `pkg/dnsproxy`: the resolver with the `Dial` hook and its unit test.
-   `dnsproxy.Lookup` takes the resolver as an argument.
-3. Traffic-manager: read the setting, use the resolver in `Lookup` and
+2. `pkg/dnsproxy`: the direct lookup function and its unit test.
+3. Traffic-manager: read the setting, call the function in `Lookup` and
    `LookupDNS`, pass the gate to the agent config generator.
-4. Traffic-agent: the agent config fields, use the resolver in `Lookup`.
+4. Traffic-agent: the agent config fields, call the function in `Lookup`.
 5. Root daemon: remove the probe and the guess. Handle the config key as
    decided in D3.
 6. Regression tests 1, 2 and 4.
