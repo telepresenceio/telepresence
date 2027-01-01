@@ -44,7 +44,7 @@ items:
           server themselves, with the search list of their pod.
         docs: reference/config#recursioncheck
   - version: 2.36.1
-    date: (TBD)
+    date: (SUPERSEDED)
     notes:
       - type: bugfix
         title: Environment files for cmd and PowerShell keep special characters
