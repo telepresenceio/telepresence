@@ -110,8 +110,11 @@ spec:
 {{- end }}
 {{- end }}
     spec:
-{{- if .ReadyDelaySeconds }}
+{{- if or .ReadyDelaySeconds .ShellSidecar }}
       terminationGracePeriodSeconds: 1
+{{- end }}
+{{- if .ShellSidecar }}
+      shareProcessNamespace: true
 {{- end }}
 {{- if or .InitDelaySeconds .DataVolume }}
       initContainers:
@@ -203,6 +206,14 @@ spec:
               memory: {{ .Resources.Limits.Memory }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- if .ShellSidecar }}
+        - name: shell
+          image: {{ .SlowReadyImage }}
+          imagePullPolicy: IfNotPresent
+          command: [sh, -c, 'sleep 86400']
+          securityContext:
+            runAsUser: 0
 {{- end }}
 {{- range .ExtraContainers }}
         - name: {{ .Name }}

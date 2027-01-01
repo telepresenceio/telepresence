@@ -39,6 +39,8 @@ type client struct {
 	//   cli
 	//   cancelClient
 	//   cancelDialWatch
+	//   cancelDial
+	//   connectErr
 	// cli and cancelClient are both safe to use without a mutex once the ready channel is closed.
 	*k8s.Cluster
 	sync.RWMutex
@@ -49,10 +51,16 @@ type client struct {
 	owner           *clients
 	cancelClient    context.CancelFunc
 	cancelDialWatch context.CancelFunc
-	connectErr      error
-	dialWatchID     uint64
-	tunnelCount     int32
-	lastActive      int64
+	// cancelDial aborts the dial in progress. It is nil when there is none.
+	cancelDial  context.CancelFunc
+	connectErr  error
+	dialWatchID uint64
+	tunnelCount int32
+	lastActive  int64
+
+	// dialMu serializes connection attempts. Lock order is dialMu before the RWMutex,
+	// and the RWMutex is never held during a dial.
+	dialMu sync.Mutex
 
 	// quicDead is set the first time a QUIC dial, TLS handshake, or stream-open attempt
 	// fails for this agent pod. Once set, the dialer built in dialAgent goes straight to
@@ -81,6 +89,11 @@ const (
 	dialWatcherReconnectInitial   = 250 * time.Millisecond
 	dialWatcherReconnectMax       = 5 * time.Second
 	dialWatcherReconnectResetTime = 30 * time.Second
+)
+
+var (
+	errDialAborted   = errors.New("the dial was aborted because the agent client was cancelled")
+	errClientRemoved = errors.New("the agent pod is no longer present")
 )
 
 // DialPolicy reports whether a traffic-agent of the given workload may ask this client to
@@ -133,68 +146,84 @@ func (ac *client) Tunnel(ctx context.Context, opts ...grpc.CallOption) (tunnel.G
 }
 
 func (ac *client) ensureConnect(ctx context.Context) (agent.AgentClient, error) {
-	ac.Lock()
-	defer ac.Unlock()
-	return ac.ensureConnectLocked(ctx)
-}
+	ac.dialMu.Lock()
+	defer ac.dialMu.Unlock()
 
-func (ac *client) ensureConnectLocked(ctx context.Context) (agent.AgentClient, error) {
-	if ac.connectErr != nil {
-		return nil, ac.connectErr
+	ac.Lock()
+	if err := ac.connectErr; err != nil {
+		ac.Unlock()
+		return nil, err
 	}
 	if ac.info.Intercepted {
 		ac.startDialWatcherLocked()
 	}
+	if cli := ac.cli; cli != nil {
+		ac.Unlock()
+		atomic.StoreInt64(&ac.lastActive, time.Now().UnixNano())
+		return cli, nil
+	}
+	ai := ac.info
+	abortCtx, abort := context.WithCancelCause(ctx)
+	defer abort(nil)
+	dialCtx, dialCancel := ac.dialTimeoutContext(abortCtx)
+	defer dialCancel()
+	ac.cancelDial = func() { abort(errDialAborted) }
+	ac.Unlock()
 
-	if ac.cli == nil {
-		dialCtx, dialCancel := ac.dialTimeoutContext(ctx)
-		defer dialCancel()
+	ns := ai.Namespace
+	if ai.NodeAgent {
+		ns = k8s.GetManagerNamespace(ctx)
+	}
+	conn, cli, err := ac.dialAgent(dialCtx, ns, ai)
 
-		ai := ac.info
-		ns := ai.Namespace
-		if ai.NodeAgent {
-			ns = k8s.GetManagerNamespace(ctx)
+	ac.Lock()
+	ac.cancelDial = nil
+	if errors.Is(context.Cause(abortCtx), errDialAborted) {
+		ac.Unlock()
+		if err == nil {
+			conn.Close()
 		}
-		conn, cli, err := ac.dialAgent(dialCtx, ns, ai)
-		if err != nil {
-			if ac.owner.isPortForwardDenied(ac.podKey()) {
-				// A retry can't succeed: this pod has already refused
-				// pods/portforward, so this dial failure is that refusal.
-				err = errNoDirectAccess
-			}
-			if ac.info.Intercepted && !errors.Is(err, errNoDirectAccess) {
-				// The dial watcher retries with backoff; keep the client.
-				return nil, err
-			}
-			ac.connectErr = err
-
-			// There's a risk for deadlock here, because of the Range iteration of the map that performs cancel. This cancel will block
-			// because we're holding the lock now, and since the Range iteration holds a lock for the entry that we're about to delete,
-			// that delete will block. So we let a potential cancel call continue by unlocking before we delete.
+		ac.closeQuicConn()
+		return nil, errDialAborted
+	}
+	if err != nil {
+		if ac.owner.isPortForwardDenied(ac.podKeyFor(ai)) {
+			// A retry can't succeed: this pod has already refused
+			// pods/portforward, so this dial failure is that refusal.
+			err = errNoDirectAccess
+		}
+		// An intercepted pod's dial watcher retries with backoff, and a dial that the
+		// caller cancelled says nothing about the pod. Keep the client in both cases.
+		keep := ac.info.Intercepted || errors.Is(ctx.Err(), context.Canceled)
+		if keep && !errors.Is(err, errNoDirectAccess) {
 			ac.Unlock()
-			ac.remove()
-			ac.Lock() // Must of course lock again to prevent panic by the pending unlock.
 			return nil, err
 		}
-
-		ac.cli = cli
-		ac.cancelClient = func() {
-			// Need to run this in a separate thread to avoid deadlock.
-			go func() {
-				conn.Close()
-				ac.closeQuicConn()
-				ac.Lock()
-				atomic.StoreInt32(&ac.tunnelCount, 0)
-				ac.cancelClient = nil
-				ac.cli = nil
-				ac.transport.Store("")
-				ac.Unlock()
-			}()
-		}
+		ac.connectErr = err
+		ac.Unlock()
+		// remove() locks the map entry, and the holder of that lock may be in cancel()
+		// waiting for the RWMutex, so it must run unlocked.
+		ac.remove()
+		return nil, err
 	}
 
+	ac.cli = cli
+	ac.cancelClient = func() {
+		// Need to run this in a separate thread to avoid deadlock.
+		go func() {
+			conn.Close()
+			ac.closeQuicConn()
+			ac.Lock()
+			atomic.StoreInt32(&ac.tunnelCount, 0)
+			ac.cancelClient = nil
+			ac.cli = nil
+			ac.transport.Store("")
+			ac.Unlock()
+		}()
+	}
 	atomic.StoreInt64(&ac.lastActive, time.Now().UnixNano())
-	return ac.cli, nil
+	ac.Unlock()
+	return cli, nil
 }
 
 // dialTimeoutContext bounds one agent dial by the trafficAgentConnect timeout, or by
@@ -215,7 +244,7 @@ func (ac *client) dialAgent(dialCtx context.Context, ns string, ai *manager.Agen
 	pap := portforward.PodAddress{Name: ai.PodName, Namespace: ns, PodID: types.UID(ai.PodId)}
 	grpcAddr := pap.AddrFor(uint16(ai.ApiPort))
 
-	pfDialer := wrapPortForwardDialer(ac.owner, ac.podKey(), ac.owner.pfDialerFactory(ac.Cluster))
+	pfDialer := wrapPortForwardDialer(ac.owner, ac.podKeyFor(ai), ac.owner.pfDialerFactory(ac.Cluster))
 	dialer := agentDialer(ai.QuicSni, &ac.quicDead, &ac.transport,
 		ac.owner.quicEndpointFor, ac.dialAgentQUIC, pfDialer,
 		func(err error) { clog.Infof(ac, "%s: QUIC dial failed, falling back to port-forward: %v", ac, err) })
@@ -274,7 +303,10 @@ func (ac *client) intercepted() bool {
 // Namespace (the target workload's namespace), so that case is resolved the same way
 // dialAgent resolves the namespace it actually dials.
 func (ac *client) podKey() podKey {
-	ai := ac.info
+	return ac.podKeyFor(ac.info)
+}
+
+func (ac *client) podKeyFor(ai *manager.AgentPodInfo) podKey {
 	ns := ai.Namespace
 	if ai.NodeAgent {
 		ns = k8s.GetManagerNamespace(ac)
@@ -282,9 +314,17 @@ func (ac *client) podKey() podKey {
 	return podKey{namespace: ns, name: ai.PodName, uid: ai.PodId}
 }
 
+// drop marks the client as removed, so that ensureConnect fails from here on, and
+// cancels it.
+func (ac *client) drop() bool {
+	ac.Lock()
+	ac.connectErr = errClientRemoved
+	ac.Unlock()
+	return ac.cancel()
+}
+
 func (ac *client) cancel() bool {
 	ac.RLock()
-	cc := ac.cancelClient
 	cdw := ac.cancelDialWatch
 	ac.RUnlock()
 	didCancel := false
@@ -292,6 +332,16 @@ func (ac *client) cancel() bool {
 		didCancel = true
 		cdw()
 	}
+
+	// The dial is aborted under the lock, so ensureConnect either sees the abort or has
+	// already published the cancelClient that is read here.
+	ac.RLock()
+	if ac.cancelDial != nil {
+		didCancel = true
+		ac.cancelDial()
+	}
+	cc := ac.cancelClient
+	ac.RUnlock()
 	if cc != nil {
 		didCancel = true
 		cc()
@@ -316,18 +366,16 @@ func (ac *client) refresh(ai *manager.AgentPodInfo) {
 	// pod; a pod restart in particular gets a new attempt this way.
 	ac.quicDead.Store(false)
 	if ai.Intercepted == oldStatus {
-		if ai.Intercepted && ac.cancelDialWatch == nil {
-			clog.Debugf(ac, "Agent %s(%s) is intercepted but has no dial watcher; ensuring connection", ai.PodName, net.IP(ai.PodIp))
-			if _, err := ac.ensureConnectLocked(ac); err != nil {
-				clog.Errorf(ac, "failed to ensure client watcher for %s(%s): %v", ai.PodName, net.IP(ai.PodIp), err)
-			}
+		if ai.Intercepted && ac.cancelDialWatch == nil && ac.connectErr == nil {
+			clog.Debugf(ac, "Agent %s(%s) is intercepted but has no dial watcher; starting one", ai.PodName, net.IP(ai.PodIp))
+			ac.startDialWatcherLocked()
 		}
 		return
 	}
 	if ai.Intercepted {
 		clog.Debugf(ac, "Agent %s(%s) changed to intercepted", ai.PodName, net.IP(ai.PodIp))
-		if _, err := ac.ensureConnectLocked(ac); err != nil {
-			clog.Errorf(ac, "failed to start client watcher for %s(%s): %v", ai.PodName, net.IP(ai.PodIp), err)
+		if ac.connectErr == nil {
+			ac.startDialWatcherLocked()
 		}
 	} else {
 		// This agent is no longer intercepting. Stop the dial watcher
@@ -943,12 +991,15 @@ func (s *clients) teardown() {
 	s.disabled.Store(true)
 }
 
+// notify closes the waiter once an attempt to connect has ended. It does not wait for
+// that attempt.
 func (ac *client) notify(waiter chan struct{}) {
-	// a client must be connected to be able to notify
-	if _, err := ac.ensureConnect(ac); err != nil {
-		clog.Errorf(ac, "notifyWaiters %s (%s), ensureConnect failed: %v", ac.info.WorkloadName, net.IP(ac.info.PodIp), err)
-	}
-	close(waiter)
+	go func() {
+		if _, err := ac.ensureConnect(ac); err != nil {
+			clog.Errorf(ac, "notifyWaiters %s (%s), ensureConnect failed: %v", ac.info.WorkloadName, net.IP(ac.info.PodIp), err)
+		}
+		close(waiter)
+	}()
 }
 
 func (s *clients) notifyWaiters() {
@@ -1003,6 +1054,26 @@ func (s *clients) WorkloadForIP(ip netip.Addr) (workload, namespace string, ok b
 	return "", "", false
 }
 
+// newClient returns a client whose remove deletes the entry at k only while that entry
+// holds this client.
+func (s *clients) newClient(k string, ai *manager.AgentPodInfo) *client {
+	ac := &client{
+		Cluster: s.Cluster,
+		session: s.session,
+		owner:   s,
+		info:    ai,
+	}
+	ac.remove = func() {
+		s.clients.Compute(k, func(cur *client, loaded bool) (*client, xsync.ComputeOp) {
+			if loaded && cur == ac {
+				return nil, xsync.DeleteOp
+			}
+			return cur, xsync.CancelOp
+		})
+	}
+	return ac
+}
+
 // loadOrAddClient returns the live client for the given agent pod, adding it if the (delta-based)
 // agent watch has not (re)added it. A failed dial removes a client from the live set, and because
 // the watch only emits on change it may not re-add it; this lets WaitForIP retry the dial for an
@@ -1010,13 +1081,7 @@ func (s *clients) WorkloadForIP(ip netip.Addr) (workload, namespace string, ok b
 func (s *clients) loadOrAddClient(ai *manager.AgentPodInfo) *client {
 	k := ai.PodName + "." + ai.Namespace
 	ac, _ := s.clients.LoadOrCompute(k, func() (*client, bool) {
-		return &client{
-			Cluster: s.Cluster,
-			session: s.session,
-			remove:  func() { s.clients.Delete(k) },
-			owner:   s,
-			info:    ai,
-		}, false
+		return s.newClient(k, ai), false
 	})
 	return ac
 }
@@ -1140,7 +1205,7 @@ func (s *clients) updateClients(ais []*manager.AgentPodInfo) error {
 		s.clients.Compute(k, func(oldValue *client, loaded bool) (*client, xsync.ComputeOp) {
 			if loaded {
 				clog.Debugf(s, "Deleting agent %s", k)
-				oldValue.cancel()
+				oldValue.drop()
 				changed = true
 				return nil, xsync.DeleteOp
 			}
@@ -1165,26 +1230,17 @@ func (s *clients) updateClients(ais []*manager.AgentPodInfo) error {
 
 	addClient := func(k string, ai *manager.AgentPodInfo) {
 		ac, loaded := s.clients.LoadOrCompute(k, func() (*client, bool) {
-			ac := &client{
-				Cluster: s.Cluster,
-				session: s.session,
-				remove: func() {
-					s.clients.Delete(k)
-				},
-				owner: s,
-				info:  ai,
-			}
 			clog.Debugf(s, "Adding agent pod %s (%s)", k, net.IP(ai.PodIp))
-			return ac, false
+			return s.newClient(k, ai), false
 		})
 		if !loaded {
 			changed = true
 		}
 		if !loaded && ai.Intercepted {
 			clog.Debugf(s, "Newly discovered intercepted agent pod %s (%s); eagerly starting dial watcher", k, net.IP(ai.PodIp))
-			if _, err := ac.ensureConnect(s); err != nil {
-				clog.Errorf(s, "failed to eagerly start client watcher for %s (%s): %v", k, net.IP(ai.PodIp), err)
-			}
+			ac.Lock()
+			ac.startDialWatcherLocked()
+			ac.Unlock()
 		}
 	}
 

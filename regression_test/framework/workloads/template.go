@@ -108,6 +108,11 @@ type Template struct {
 	// that sleeps that many seconds, so every new pod takes at least that
 	// long to start. Rendered for the Deployment kind only.
 	InitDelaySeconds int
+	// ShellSidecar, when set, adds a root "shell" sidecar with `sh` and
+	// shares the pod's process namespace, so that the sidecar can signal the
+	// processes of the other containers. Rendered for the Deployment kind
+	// only. The pod's termination grace period is 1 second.
+	ShellSidecar bool
 }
 
 // SlowReadyImage is the image of the sidecar rendered by ReadyDelaySeconds;

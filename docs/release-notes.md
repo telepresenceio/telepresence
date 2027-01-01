@@ -8,6 +8,12 @@
 With <code>--env-syntax cmd</code>, names and values were written without escaping, so cmd cut a URL at <code>&amp;</code> and read an encoded password such as <code>p%40ss</code> as <code>p0ss</code>. With <code>--env-syntax ps</code>, PowerShell rejected the whole file when a variable name contained a dash, or a value contained a typographic apostrophe. The files are now written so that both shells read every value verbatim.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[Connections do not wait for a traffic-agent that does not answer](https://github.com/telepresenceio/telepresence/issues/4449)</div></div>
+<div style="margin-left: 15px">
+
+While the client connected to one traffic-agent pod, every other new connection and name lookup from the workstation waited for that attempt. An attempt to reach a pod that was gone lasted up to <code>timeouts.trafficAgentConnect</code>, 15 seconds by default, so a rollout of intercepted or replaced workloads could stop all new connections for minutes. An attempt to connect to one traffic-agent now delays only the connections that need that agent, and removing a pod cancels the attempt. Reported by <code>jordan-barbosa-lendbuzz</code>.
+</div>
+
 ## Version 2.36.0 <span style="font-size: 16px;">(December 31)</span>
 ## <div style="display:flex;"><img src="images/change.png" alt="change" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[Telepresence uses Helm 4](reference/rbac#generating-rbac)</div></div>
 <div style="margin-left: 15px">
