@@ -9,9 +9,9 @@ import { Note, Title, Body } from '@site/src/components/ReleaseNotes'
 # Telepresence Release Notes
 ## Version 2.37.0
 <Note>
-	<Title type="change" docs="reference/config#recursioncheck">DNS loops on local clusters are stopped in the cluster</Title>
+	<Title type="change" docs="reference/config#recursioncheck">Lookups of unknown names no longer time out on local clusters</Title>
 	<Body>
-On a cluster that runs on the workstation, such as Kind or minikube, the lookup of a name that did not exist could go in circles between the cluster's DNS server and the Telepresence DNS server until it timed out. With <code>dns.recursionCheck</code> on, the client now marks the lookup of a name that belongs to the cluster, and the traffic-manager or traffic-agent resolves such a name only inside the cluster domain, so a name that does not exist is answered at once. The Helm chart turns the setting on together with the route-controller, which is the default with a local image registry. The probe that the client sent at connect is gone. The traffic-manager and the traffic-agent now send their queries to the cluster's DNS server themselves, with the search list of their pod.
+On a cluster that runs on the workstation, such as Kind or minikube, the lookup of a name that did not exist could go in circles between the cluster's DNS server and the Telepresence DNS server until it timed out. The client setting <code>dns.recursionCheck</code> now prevents this loop reliably, and such a lookup gets the answer "not found" at once. The Helm chart turns the setting on together with the route-controller, which is the default with a local image registry. The setting requires that the traffic-manager and the traffic-agents are of this version or later.
   </Body>
 </Note>
 <Note>

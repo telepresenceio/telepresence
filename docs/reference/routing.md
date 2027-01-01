@@ -75,11 +75,7 @@ It is common that clusters used in development, such as Minikube, Minishift or k
 ### DNS recursion
 The DNS server of a local cluster forwards a name that it cannot resolve to its upstream server, and on a local cluster that server is the workstation. The query then arrives at the Telepresence DNS resolver again, which sends it to the cluster once more. The lookup goes in circles until it times out.
 
-A pod resolves a short name by trying it with each entry of its DNS search list. The first entries are inside the cluster domain, and the cluster's DNS server answers those itself. The last attempts are outside the cluster domain, and those are the ones that get forwarded.
-
-Telepresence stops the loop on the cluster side. When the client setting [dns.recursionCheck](config.md#recursioncheck) is on, the client marks each lookup of a name that belongs to the cluster, and the `traffic-manager` or `traffic-agent` that resolves it then only tries the name inside the cluster domain. A name that does not exist gets the answer "not found" at once, and nothing is forwarded to the workstation.
-
-The Helm chart turns the setting on for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled, which it is by default on a local cluster. A name that matches `dns.includeSuffixes` is not covered, because such a name is meant to be resolved outside the cluster.
+The client setting [dns.recursionCheck](config.md#recursioncheck) prevents this loop. A name that does not exist then gets the answer "not found" at once. The Helm chart turns the setting on for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled, which it is by default on a local cluster.
 
 ##### Footnotes:
 [^1]: The error message from an attempt to create a service in a bad subnet contains the service subnet. The trick of creating a dummy service is currently the only way to get Kubernetes to expose that subnet.

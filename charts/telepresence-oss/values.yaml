@@ -478,9 +478,7 @@ client:
     # Tell client's DNS resolver to never send names with these suffixes to the cluster side resolver
     excludeSuffixes: [".com", ".io", ".net", ".org", ".ru"]
 
-    # recursionCheck stops the client from letting the cluster's DNS forward a
-    # name that belongs to the cluster to its upstream server. This prevents a
-    # DNS loop when the cluster runs on the workstation.
+    # recursionCheck prevents DNS loops when the cluster runs on the workstation.
     #   not set (default) - true when the route-controller is enabled
     #   true              - always on
     #   false             - always off

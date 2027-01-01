@@ -112,7 +112,7 @@ The fields for `client.dns` are: `localAddresses`, `excludeSuffixes`, `includeSu
 | `excludes`         | Names to be excluded by the DNS resolver                                                                                                                            | `[]`                                        |                                                    |
 | `mappings`         | Names to be resolved to other names (CNAME records) or to explicit IP addresses                                                                                     | `[]`                                        |                                                    |
 | `lookupTimeout`    | Maximum time to wait for a cluster side host lookup.                                                                                                                | [duration][go-duration] [string][yaml-str]  | 4 seconds                                          |
-| `recursionCheck`   | Resolve names that belong to the cluster only inside the cluster domain. Prevents DNS loops on local clusters. Can be globally configured in the Helm chart.        | boolean                                     | false                                              |
+| `recursionCheck`   | Prevents DNS loops on local clusters. Can be globally configured in the Helm chart.                                                                                 | boolean                                     | false                                              |
 | `useComplexLookup` | Disable use of simplified but efficient A and AAAA lookups.                                                                                                         | [boolean][yaml-bool]                        | `false`                                            |
 
 Here is an example values.yaml:
@@ -152,24 +152,14 @@ dns:
 
 #### recursionCheck
 
-The `recursionCheck` prevents a DNS loop when the cluster runs on the workstation, as with Kind, minikube, k3d or Docker Desktop. Without it, the scenario is as follows:
+The `recursionCheck` prevents DNS loops when the cluster runs on the workstation, as with Kind, minikube, k3d or Docker Desktop.
 
-1. A request to resolve a name arrives to the Telepresence DNS server.
-2. Telepresence sends this request to the cluster, where a `traffic-agent` or the `traffic-manager` resolves it with the DNS search list of its pod.
-3. The cluster's DNS server is unable to resolve the name outside the cluster domain, and forwards it to its upstream server, which is the workstation.
-4. The workstation sends the request to the Telepresence DNS server, and the scenario starts over.
-5. The original DNS request times out.
-
-When `recursionCheck` is `true`, the client marks the lookup of a name that belongs to the cluster: a single label name, a name that ends with a namespace of the connection, and a name in the cluster domain. The cluster side then tries such a name only inside the cluster domain, so step 3 never happens, and a name that does not exist gets a "not found" answer at once.
+The DNS server of such a cluster forwards a name that it cannot resolve to the workstation, and the Telepresence DNS server sends it to the cluster again. Without the `recursionCheck`, the lookup of a name that does not exist goes in circles until it times out. With it, the answer is "not found" at once.
 
 The setting has two limits:
 
-- A name that matches `includeSuffixes` is not marked, because it is meant to be resolved outside the cluster. On a local cluster, such a name can still loop.
-- A name that belongs to the cluster is no longer resolved by the upstream server of the cluster's DNS. A short name that only the search domain of the cluster's nodes can answer will therefore not resolve.
-
-A client of version 2.37.0 or later only marks the lookup, and the `traffic-manager` or `traffic-agent` acts on the mark. Both must be of version 2.37.0 or later. An older one ignores the mark and resolves the name as before, so the setting then has no effect. A `traffic-agent` that was started by an older `traffic-manager` must be restarted after the upgrade before it honors the mark.
-
-A client older than 2.37.0 detects the loop by itself, and the setting works there with any version in the cluster.
+- A name that matches `includeSuffixes` can still loop on a local cluster.
+- A short name that only the search domain of the cluster's nodes can answer does not resolve.
 
 The default is `false`. The Helm chart sets it to `true` for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled and `client.dns.recursionCheck` is not set in the chart's values. A client cannot turn off a value that the chart turned on. Set `client.dns.recursionCheck=false` in the chart instead.
 

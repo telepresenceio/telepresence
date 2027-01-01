@@ -281,8 +281,7 @@ properties:
               type: string
           recursionCheck:
             description: >-
-              Stop the client from letting the cluster's DNS forward a name that belongs to the cluster to its
-              upstream server, which prevents a DNS loop on local clusters. When not set, it is true if the
+              Prevents DNS loops when the cluster runs on the workstation. When not set, it is true if the
               route-controller is enabled
             type: boolean
       intercept:
