@@ -37,7 +37,7 @@ func TestServeDNS_messageWithoutQuestion(t *testing.T) {
 
 // A cluster test cannot make a lookup panic.
 func TestResolveThruCache_panicLeavesNoEntry(t *testing.T) {
-	s := NewServer(nil, "ns", func(context.Context, *dns.Question) (dnsproxy.RRs, int, error) {
+	s := NewServer(nil, "ns", func(context.Context, *dns.Question, bool) (dnsproxy.RRs, int, error) {
 		panic("boom")
 	})
 	s.ctx = t.Context()

@@ -1503,15 +1503,18 @@ type DNS struct {
 	// Deprecated: Use LocalAddresses.
 	LocalAddress netip.AddrPort `json:"localAddress"`
 
-	LocalAddresses   []netip.AddrPort `json:"localAddresses"`
-	VIFAddress       netip.AddrPort   `json:"vifAddress"`
-	IncludeSuffixes  []string         `json:"includeSuffixes"`
-	ExcludeSuffixes  []string         `json:"excludeSuffixes"`
-	Excludes         []string         `json:"excludes"`
-	Mappings         DNSMappings      `json:"mappings"`
-	LookupTimeout    time.Duration    `json:"lookupTimeout"`
-	RecursionCheck   bool             `json:"recursionCheck"`
-	UseComplexLookup bool             `json:"useComplexLookup"`
+	LocalAddresses  []netip.AddrPort `json:"localAddresses"`
+	VIFAddress      netip.AddrPort   `json:"vifAddress"`
+	IncludeSuffixes []string         `json:"includeSuffixes"`
+	ExcludeSuffixes []string         `json:"excludeSuffixes"`
+	Excludes        []string         `json:"excludes"`
+	Mappings        DNSMappings      `json:"mappings"`
+	LookupTimeout   time.Duration    `json:"lookupTimeout"`
+	// RecursionCheck makes the client tell the cluster's resolver to resolve a name that belongs to
+	// the cluster only inside the cluster domain, so that the cluster's DNS never forwards it to its
+	// upstream server.
+	RecursionCheck   bool `json:"recursionCheck"`
+	UseComplexLookup bool `json:"useComplexLookup"`
 }
 
 // DNSSnake is the same as DNS but with snake_case json/yaml names.

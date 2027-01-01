@@ -20,14 +20,6 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/vif"
 )
 
-const (
-	maxRecursionTestRetries = 10
-
-	// We use a fairly short delay here because if DNS recursion is a thing, then the cluster's DNS-server
-	// has access to the caller host's network, so it runs locally in a Docker container or similar.
-	recursionTestTimeout = 200 * time.Millisecond
-)
-
 var errResolveDNotConfigured = errors.New("resolved not configured")
 
 func (s *Server) Worker(c context.Context, dev vif.Device, configureDNS func(netip.AddrPort, netip.AddrPort)) error {

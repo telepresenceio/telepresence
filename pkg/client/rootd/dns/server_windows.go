@@ -16,11 +16,6 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/vif"
 )
 
-const (
-	maxRecursionTestRetries = 40
-	recursionTestTimeout    = 1500 * time.Millisecond
-)
-
 func (s *Server) Worker(c context.Context, dev vif.Device, configureDNS func(netip.AddrPort, netip.AddrPort)) error {
 	listener, err := newLocalUDPListener(c)
 	if err != nil {
