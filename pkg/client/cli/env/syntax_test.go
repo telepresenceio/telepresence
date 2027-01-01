@@ -1,9 +1,13 @@
 package env
 
 import (
+	"encoding/json/v2"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/dotenv"
@@ -137,6 +141,27 @@ func TestSyntax_WriteEntry(t *testing.T) {
 			`"B C"`,
 			`[Environment]::SetEnvironmentVariable('A', '"B C"', 'User')`,
 		},
+		{
+			`ps my-var=B`,
+			SyntaxPS,
+			`my-var`,
+			`B`,
+			`[Environment]::SetEnvironmentVariable('my-var', 'B')`,
+		},
+		{
+			`cmd A=B C`,
+			SyntaxCmd,
+			`A`,
+			`B C`,
+			`set A=B C`,
+		},
+		{
+			`cmd A="B&C" 100%`,
+			SyntaxCmd,
+			`A`,
+			`"B&C" 100%`,
+			`set A=^"B^&C^" 100%%`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -232,6 +257,81 @@ func TestSyntax_WriteEntry_cshRoundTrip(t *testing.T) {
 	}
 	if shells == 0 {
 		t.Skip("neither tcsh nor csh is installed")
+	}
+}
+
+// windowsShellsEnv has values and names that need special care in files for cmd or Powershell.
+func windowsShellsEnv() map[string]string {
+	env := map[string]string{
+		`TP_my-var`:  `dash`,
+		`TP_my.var`:  `dot`,
+		`TP_my[var]`: `brackets`,
+	}
+	for i, v := range []string{
+		`plain`,
+		`B C`,
+		` spaces `,
+		`it's`,
+		`"double"`,
+		`say "a&b"`,
+		`https://host/path?a=1&b=2`,
+		`p%40ss`,
+		`100%`,
+		`%PATH%`,
+		`$HOME and ${PATH}`,
+		"`date`",
+		`a|b`,
+		`a<b>c`,
+		`a^b^^c`,
+		`(a) b!`,
+		`C:\dir\`,
+	} {
+		env[fmt.Sprintf("TP_%d", i)] = v
+	}
+	return env
+}
+
+func TestSyntax_WriteEntry_psRoundTrip(t *testing.T) {
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("pwsh is not installed")
+	}
+	env := windowsShellsEnv()
+	env["TP_lines"] = "multi\nline"
+	env["TP_typographic"] = "it\u2019s \u2018a\u2018 \u201ab\u201b \u201cc\u201d"
+
+	dir := t.TempDir()
+	require.NoError(t, SyntaxPS.writeFile(filepath.Join(dir, "env.ps1"), env))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.ps1"), []byte(`. ./env.ps1
+[Environment]::GetEnvironmentVariables() | ConvertTo-Json -EscapeHandling EscapeNonAscii
+`), 0o600))
+	cmd := exec.Command(pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "run.ps1")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	var got map[string]string
+	require.NoError(t, json.Unmarshal(out, &got), "%s", out)
+	for k, v := range env {
+		require.Equal(t, v, got[k], k)
+	}
+}
+
+func TestSyntax_WriteEntry_cmdRoundTrip(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("cmd only exists on Windows")
+	}
+	env := windowsShellsEnv()
+
+	dir := t.TempDir()
+	require.NoError(t, SyntaxCmd.writeFile(filepath.Join(dir, "env.cmd"), env))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.cmd"), []byte("@echo off\r\ncall env.cmd\r\nset TP_\r\n"), 0o600))
+	cmd := exec.Command("cmd", "/c", "run.cmd")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	lines := strings.Split(string(out), "\r\n")
+	for k, v := range env {
+		require.Contains(t, lines, k+"="+v)
 	}
 }
 

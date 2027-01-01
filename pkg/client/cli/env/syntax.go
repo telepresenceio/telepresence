@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -151,14 +152,18 @@ func (e Syntax) WriteEntry(k, v string) (r string, err error) {
 	case SyntaxCshExport:
 		r = fmt.Sprintf("setenv %s %s", k, quoteCsh(v))
 	case SyntaxPS:
-		r = fmt.Sprintf("$Env:%s=%s", k, quotePS(v))
+		if bareNamePS.MatchString(k) {
+			r = fmt.Sprintf("$Env:%s=%s", k, quotePS(v))
+		} else {
+			r = fmt.Sprintf("[Environment]::SetEnvironmentVariable(%s, %s)", quotePS(k), quotePS(v))
+		}
 	case SyntaxPSExport:
 		r = fmt.Sprintf("[Environment]::SetEnvironmentVariable(%s, %s, 'User')", quotePS(k), quotePS(v))
 	case SyntaxCmd:
 		if strings.IndexByte(v, '\n') >= 0 {
 			return "", fmt.Errorf("cmd does not support multi-line environment values: key: %s, value %s", k, v)
 		}
-		r = fmt.Sprintf("set %s=%s", k, v)
+		r = fmt.Sprintf("set %s=%s", escapeCmd(k), escapeCmd(v))
 	case SyntaxJSON:
 		return "", errors.New("WriteEntry isn't supported for json")
 	}
@@ -167,18 +172,32 @@ func (e Syntax) WriteEntry(k, v string) (r string, err error) {
 
 // quotePS will put single quotes around the given value, which effectively removes all special meanings of
 // all contained characters, with one exception. Powershell uses pairs of single quotes to represent one single
-// quote in a quoted string.
+// quote in a quoted string. It treats the typographic single quotes the same way.
 func quotePS(s string) string {
 	sb := strings.Builder{}
 	sb.WriteByte('\'')
 	for _, c := range s {
-		if c == '\'' {
-			sb.WriteByte('\'')
+		switch c {
+		case '\'', '\u2018', '\u2019', '\u201a', '\u201b':
+			sb.WriteRune(c)
 		}
 		sb.WriteRune(c)
 	}
 	sb.WriteByte('\'')
 	return sb.String()
+}
+
+// bareNamePS matches the names that Powershell accepts after $Env:. Other names, such as my-var or my.var, are
+// legal in Kubernetes.
+var bareNamePS = regexp.MustCompile(`^\w+$`)
+
+//nolint:gochecknoglobals // constant
+var cmdEscaper = strings.NewReplacer("%", "%%", "^", "^^", "&", "^&", "|", "^|", "<", "^<", ">", "^>", `"`, `^"`)
+
+// escapeCmd escapes the characters that cmd treats as special in a batch file. That includes double quotes,
+// because a caret between them doesn't escape anything.
+func escapeCmd(s string) string {
+	return cmdEscaper.Replace(s)
 }
 
 var cshEscaper = strings.NewReplacer("!", `\!`, "\n", "\\\n") //nolint:gochecknoglobals // constant
