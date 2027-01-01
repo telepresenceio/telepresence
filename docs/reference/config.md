@@ -167,7 +167,9 @@ The setting has two limits:
 - A name that matches `includeSuffixes` is not marked, because it is meant to be resolved outside the cluster. On a local cluster, such a name can still loop.
 - A name that belongs to the cluster is no longer resolved by the upstream server of the cluster's DNS. A short name that only the search domain of the cluster's nodes can answer will therefore not resolve.
 
-The setting needs a `traffic-manager` and `traffic-agents` of version 2.37.0 or later. Older ones ignore the mark and resolve the name as before. A `traffic-agent` that was started by an older `traffic-manager` must be restarted after the upgrade before it honors the mark.
+A client of version 2.37.0 or later only marks the lookup, and the `traffic-manager` or `traffic-agent` acts on the mark. Both must be of version 2.37.0 or later. An older one ignores the mark and resolves the name as before, so the setting then has no effect. A `traffic-agent` that was started by an older `traffic-manager` must be restarted after the upgrade before it honors the mark.
+
+A client older than 2.37.0 detects the loop by itself, and the setting works there with any version in the cluster.
 
 The default is `false`. The Helm chart sets it to `true` for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled and `client.dns.recursionCheck` is not set in the chart's values. A client cannot turn off a value that the chart turned on. Set `client.dns.recursionCheck=false` in the chart instead.
 
