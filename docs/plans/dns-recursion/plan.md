@@ -107,8 +107,9 @@ that differs from the default, and the default is false. See decision D3.
 
 ### Two kinds of names
 
-The root daemon sends a name to the cluster for one of these reasons
-(`shouldDoClusterLookup` in `pkg/client/rootd/dns/server.go`):
+The root daemon sends a name to the cluster for one of these reasons. The
+rules are in `shouldDoClusterLookup` in `pkg/client/rootd/dns/server.go`
+today:
 
 | Reason | Example | Kind |
 |--------|---------|------|
@@ -249,13 +250,20 @@ The plan reuses that field:
 
 ### Client
 
-- `shouldDoClusterLookup` reports the kind of name together with its yes
-  or no. With `dns.recursionCheck` on, the root daemon marks the request
-  for a cluster name.
-- Removed from the root daemon (`pkg/client/rootd/dns/server.go`): the
-  probe at connect (`performRecursionCheck`), the per-query guess
-  (`resolveWithRecursionCheck`), and the state and constants that only
-  those two use.
+`shouldDoClusterLookup` answers yes or no today. It is replaced by
+`classifyName`, which returns one of three kinds. The rules stay the same.
+Only the answer gets richer:
+
+| Kind | Meaning |
+|------|---------|
+| `localName` | not sent to the cluster |
+| `clusterName` | sent to the cluster. Marked when `dns.recursionCheck` is on |
+| `outsideName` | sent to the cluster, never marked |
+
+Removed from the root daemon (`pkg/client/rootd/dns/server.go`): the probe
+at connect (`performRecursionCheck`), the per-query guess
+(`resolveWithRecursionCheck`), and the state and constants that only those
+two use.
 
 The DNS server becomes ready without the half second wait.
 
@@ -348,8 +356,9 @@ reaches the server. The cluster path cannot show which queries were never
 sent, so this needs unit tests. They replace the tests in
 `pkg/dnsproxy/lookup_test.go`.
 
-One unit test in the root daemon: the kind of name, one case per row of the
-table above, and no mark at all when the setting is off. A cluster cannot
+One unit test in the root daemon: `classifyName` with one case per row of
+the table under "Two kinds of names", and no mark at all when the setting
+is off. A cluster cannot
 show what was marked.
 
 Tests 1 and 2 only prove the fix on a cluster that loops. CI runs on
@@ -408,8 +417,9 @@ the fix is verified on kind-dev.
    field 3 in the answer to `ArriveAsClient`.
 4. Traffic-agent: keep the cluster domain from the arrival and clear the
    field, call the function in `Lookup`.
-5. Root daemon: the kind of name, the mark in both requests when the
-   setting is on, and the unit test. Remove the probe and the guess.
+5. Root daemon: `classifyName` in place of `shouldDoClusterLookup`, the
+   mark in both requests when the setting is on, and the unit test. Remove
+   the probe and the guess.
 6. Chart: the named template for the route controller's enablement, the
    computed `client.dns.recursionCheck`, the schema, the golden test.
 7. Regression tests 1, 2, 4 and 5.
