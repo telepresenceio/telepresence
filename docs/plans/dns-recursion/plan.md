@@ -132,13 +132,32 @@ when another rule matches too.
 
 ### The request
 
-`LookupRequest` and `DNSRequest` in `rpc/manager` get one new field, a
-true or false value that says "this is a cluster name". The traffic-agent's
-`Lookup` uses the same `LookupRequest`, so `rpc/agent` needs no message of
-its own.
+`LookupRequest` and `DNSRequest` in `rpc/manager` get one new true or false
+field, `cluster_only`. It is an instruction to the one that resolves: ask
+only the candidates inside the cluster domain. The traffic-agent's `Lookup`
+uses the same `LookupRequest`, so `rpc/agent` needs no message of its own.
 
-The root daemon sets the field for a cluster name when `dns.recursionCheck`
-is on. An absent field means today's behavior: all candidates are asked.
+```
+message LookupRequest {
+  SessionInfo session = 1;
+  string name = 2;
+  bool cluster_only = 3;
+}
+
+message DNSRequest {
+  SessionInfo session = 1;
+  string name = 2;
+  uint32 type = 3;
+  bool cluster_only = 4;
+}
+```
+
+The root daemon sets the field when the name is a `clusterName` and
+`dns.recursionCheck` is on. This plan calls such a request marked. An
+absent field means today's behavior: all candidates are asked.
+
+The field is named after what the receiver must do, and not after the kind
+of name. With the setting off, a cluster name is sent without it.
 
 The traffic-manager and the traffic-agent know nothing about the setting.
 They act on the field alone.
@@ -157,8 +176,8 @@ only lookup implementation on the cluster side.
 3. Get the candidate names from `ClientConfig.NameList`. It returns them in
    the order that a resolver tries them. The library wrote it after Go's own
    logic, so the rules are not copied here.
-4. Only for a request that is marked as a cluster name: drop every
-   candidate that is outside the cluster domain. A reverse name
+4. Only for a request with `cluster_only`: drop every candidate that is
+   outside the cluster domain. A reverse name
    (`in-addr.arpa`, `ip6.arpa`) is kept.
 5. Ask the DNS server for each remaining candidate, in order, until one
    gives an answer. A lookup of addresses asks for A and AAAA. An answer
@@ -408,7 +427,7 @@ the fix is verified on kind-dev.
 
 ## Work items
 
-1. `rpc/manager`: the new true or false field in `LookupRequest` and
+1. `rpc/manager`: the field `cluster_only` in `LookupRequest` and
    `DNSRequest`. Rename field 3 of `SessionInfo` to `cluster_domain`.
 2. `pkg/dnsproxy`: the direct lookup function and its unit tests. Remove
    `Lookup`, `lookupIP`, `useLookupName`, `svcFQN` and what only they use.
