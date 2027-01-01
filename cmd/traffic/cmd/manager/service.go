@@ -333,15 +333,12 @@ func (s *service) ArriveAsClient(ctx context.Context, client *rpc.ClientInfo) (*
 		return nil, err
 	}
 
-	installId := client.GetInstallId()
-
 	IncrementCounter(ctx, s.state.GetConnectCounter(), client.Name, client.InstallId)
 	SetGauge(ctx, s.state.GetConnectActiveStatus(), client.Name, client.InstallId, nil, 1)
 
 	return &rpc.SessionInfo{
 		SessionId:        string(s.state.AddClient(client, auth.PrincipalFrom(ctx), time.Now())),
 		ManagerInstallId: s.clusterInfo.ID(),
-		InstallId:        &installId,
 	}, nil
 }
 
@@ -484,9 +481,11 @@ func (s *service) ArriveAsAgent(ctx context.Context, agent *rpc.AgentInfo) (*rpc
 		return nil, err
 	}
 
+	clusterDomain := s.clusterInfo.ClusterDomain()
 	return &rpc.SessionInfo{
 		SessionId:        string(sessionID),
 		ManagerInstallId: s.clusterInfo.ID(),
+		ClusterDomain:    &clusterDomain,
 	}, nil
 }
 

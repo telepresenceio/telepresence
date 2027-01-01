@@ -1492,9 +1492,12 @@ type SessionInfo struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	ManagerInstallId string                 `protobuf:"bytes,2,opt,name=manager_install_id,json=managerInstallId,proto3" json:"manager_install_id,omitempty"`
-	InstallId        *string                `protobuf:"bytes,3,opt,name=install_id,json=installId,proto3,oneof" json:"install_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The domain of the cluster, ending with a dot, e.g. "cluster.local.".
+	// Set by the traffic-manager in the answer to ArriveAsAgent, and nowhere
+	// else.
+	ClusterDomain *string `protobuf:"bytes,3,opt,name=cluster_domain,json=clusterDomain,proto3,oneof" json:"cluster_domain,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SessionInfo) Reset() {
@@ -1541,9 +1544,9 @@ func (x *SessionInfo) GetManagerInstallId() string {
 	return ""
 }
 
-func (x *SessionInfo) GetInstallId() string {
-	if x != nil && x.InstallId != nil {
-		return *x.InstallId
+func (x *SessionInfo) GetClusterDomain() string {
+	if x != nil && x.ClusterDomain != nil {
+		return *x.ClusterDomain
 	}
 	return ""
 }
@@ -3642,7 +3645,9 @@ type LookupRequest struct {
 	// Client session
 	Session *SessionInfo `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
 	// The name to use for the LookupIP request.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Ask only the candidate names that are inside the cluster domain.
+	ClusterOnly   bool `protobuf:"varint,3,opt,name=cluster_only,json=clusterOnly,proto3" json:"cluster_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3689,6 +3694,13 @@ func (x *LookupRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *LookupRequest) GetClusterOnly() bool {
+	if x != nil {
+		return x.ClusterOnly
+	}
+	return false
 }
 
 type LookupResponse struct {
@@ -3740,9 +3752,11 @@ func (x *LookupResponse) GetIps() [][]byte {
 type DNSRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Client session
-	Session       *SessionInfo `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	Name          string       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Type          uint32       `protobuf:"varint,3,opt,name=type,proto3" json:"type,omitempty"`
+	Session *SessionInfo `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	Name    string       `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Type    uint32       `protobuf:"varint,3,opt,name=type,proto3" json:"type,omitempty"`
+	// Ask only the candidate names that are inside the cluster domain.
+	ClusterOnly   bool `protobuf:"varint,4,opt,name=cluster_only,json=clusterOnly,proto3" json:"cluster_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3796,6 +3810,13 @@ func (x *DNSRequest) GetType() uint32 {
 		return x.Type
 	}
 	return 0
+}
+
+func (x *DNSRequest) GetClusterOnly() bool {
+	if x != nil {
+		return x.ClusterOnly
+	}
+	return false
 }
 
 type DNSResponse struct {
@@ -5941,14 +5962,13 @@ const file_manager_manager_proto_rawDesc = "" +
 	"\n" +
 	"intercepts\x18\x03 \x03(\v2#.telepresence.manager.InterceptInfoR\n" +
 	"intercepts\x127\n" +
-	"\x06agents\x18\x04 \x03(\v2\x1f.telepresence.manager.AgentInfoR\x06agents\"\x8d\x01\n" +
+	"\x06agents\x18\x04 \x03(\v2\x1f.telepresence.manager.AgentInfoR\x06agents\"\x99\x01\n" +
 	"\vSessionInfo\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12,\n" +
-	"\x12manager_install_id\x18\x02 \x01(\tR\x10managerInstallId\x12\"\n" +
-	"\n" +
-	"install_id\x18\x03 \x01(\tH\x00R\tinstallId\x88\x01\x01B\r\n" +
-	"\v_install_id\"l\n" +
+	"\x12manager_install_id\x18\x02 \x01(\tR\x10managerInstallId\x12*\n" +
+	"\x0ecluster_domain\x18\x03 \x01(\tH\x00R\rclusterDomain\x88\x01\x01B\x11\n" +
+	"\x0f_cluster_domain\"l\n" +
 	"\rAgentsRequest\x12;\n" +
 	"\asession\x18\x01 \x01(\v2!.telepresence.manager.SessionInfoR\asession\x12\x1e\n" +
 	"\n" +
@@ -6125,17 +6145,19 @@ const file_manager_manager_proto_rawDesc = "" +
 	"\akey_pem\x18\x03 \x01(\fR\x06keyPem\x12\x15\n" +
 	"\x06ca_pem\x18\x04 \x01(\fR\x05caPem\x12\x10\n" +
 	"\x03sni\x18\x05 \x01(\tR\x03sni\x12/\n" +
-	"\x13authentication_mode\x18\x06 \x01(\tR\x12authenticationMode\"`\n" +
+	"\x13authentication_mode\x18\x06 \x01(\tR\x12authenticationMode\"\x83\x01\n" +
 	"\rLookupRequest\x12;\n" +
 	"\asession\x18\x01 \x01(\v2!.telepresence.manager.SessionInfoR\asession\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\"\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
+	"\fcluster_only\x18\x03 \x01(\bR\vclusterOnly\"\"\n" +
 	"\x0eLookupResponse\x12\x10\n" +
-	"\x03ips\x18\x01 \x03(\fR\x03ips\"q\n" +
+	"\x03ips\x18\x01 \x03(\fR\x03ips\"\x94\x01\n" +
 	"\n" +
 	"DNSRequest\x12;\n" +
 	"\asession\x18\x01 \x01(\v2!.telepresence.manager.SessionInfoR\asession\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04type\x18\x03 \x01(\rR\x04type\"6\n" +
+	"\x04type\x18\x03 \x01(\rR\x04type\x12!\n" +
+	"\fcluster_only\x18\x04 \x01(\bR\vclusterOnly\"6\n" +
 	"\vDNSResponse\x12\x15\n" +
 	"\x06r_code\x18\x01 \x01(\x05R\x05rCode\x12\x10\n" +
 	"\x03rrs\x18\x02 \x01(\fR\x03rrs\"\xc0\x01\n" +
