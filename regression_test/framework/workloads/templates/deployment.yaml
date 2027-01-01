@@ -60,7 +60,7 @@ spec:
   ports:
     - name: {{ .PortName }}
       port: {{ .Port }}
-      targetPort: {{ if .NumericTargetPort }}{{ .Port }}{{ else }}{{ .PortName }}{{ end }}
+      targetPort: {{ if or .NumericTargetPort .UnnamedPorts }}{{ .Port }}{{ else }}{{ .PortName }}{{ end }}
 {{- if .AppProtocol }}
       appProtocol: {{ .AppProtocol }}
 {{- end }}
@@ -77,7 +77,30 @@ spec:
     - name: {{ .ServicePort }}
       port: {{ .Port }}
       targetPort: {{ .Port }}
+{{- if .UDPEcho }}
+      protocol: UDP
 {{- end }}
+{{- end }}
+{{- end }}
+---
+{{- end }}
+{{- range .ExtraServices }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Name }}
+  namespace: {{ $.Namespace }}
+  labels:
+    app: {{ $.Name }}
+spec:
+  selector:
+    app: {{ $.Name }}
+  ports:
+    - name: {{ .Name }}
+      port: {{ .Port }}
+      targetPort: {{ .Port }}
+{{- if .UDP }}
+      protocol: UDP
 {{- end }}
 ---
 {{- end }}
@@ -149,8 +172,12 @@ spec:
           image: {{ .Image }}
           imagePullPolicy: IfNotPresent
           ports:
+{{- if .UnnamedPorts }}
+            - containerPort: {{ .Port }}
+{{- else }}
             - name: {{ .PortName }}
               containerPort: {{ .Port }}
+{{- end }}
 {{- if .UDP }}
               protocol: UDP
 {{- end }}
@@ -217,10 +244,13 @@ spec:
 {{- end }}
 {{- range .ExtraContainers }}
         - name: {{ .Name }}
-          image: {{ $.Image }}
+          image: {{ if .UDPEcho }}{{ .UDPEchoImage }}{{ else }}{{ $.Image }}{{ end }}
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: {{ .Port }}
+{{- if .UDPEcho }}
+              protocol: UDP
+{{- end }}
 {{- if .ReadinessProbe }}
           readinessProbe:
             httpGet:

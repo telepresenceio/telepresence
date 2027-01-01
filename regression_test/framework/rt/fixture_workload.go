@@ -25,6 +25,8 @@ type Workload struct {
 	// ExtraPorts are the workload's named ports beyond Port ("http"), set
 	// for EchoMultiPort templates; nil otherwise.
 	ExtraPorts []workloads.NamedPort
+	// ExtraServices are the Services rendered in addition to SvcName's.
+	ExtraServices []workloads.ExtraService
 	// MinAvailable is non-zero when a PodDisruptionBudget named after the
 	// workload was rendered with it.
 	MinAvailable int
@@ -111,14 +113,19 @@ func workloadKey(ns string, tpl workloads.Template) string {
 		for j, k := range ceKeys {
 			ce[j] = fmt.Sprintf("%s=%s", k, c.Env[k])
 		}
-		extraContainers[i] = fmt.Sprintf("%s:%d:%s:%s,%s,%s,%s:%s:%t",
+		extraContainers[i] = fmt.Sprintf("%s:%d:%s:%s,%s,%s,%s:%s:%t:%t",
 			c.Name, c.Port, strings.Join(ce, ","),
 			c.ConfigVolume.Name, c.ConfigVolume.Key, c.ConfigVolume.Content, c.ConfigVolume.MountPath,
-			c.ServicePort, c.ReadinessProbe)
+			c.ServicePort, c.ReadinessProbe, c.UDPEcho)
+	}
+	extraServices := make([]string, len(tpl.ExtraServices))
+	for i, svc := range tpl.ExtraServices {
+		extraServices[i] = fmt.Sprintf("%s:%d:%t", svc.Name, svc.Port, svc.UDP)
 	}
 	return fmt.Sprintf("workload|%s|%s|%s|%d|%s|%s|headless=%t|noservice=%t|udp=%t|extra=%s|annotations=%s|"+
 		"resources=%s,%s,%s,%s|appprotocol=%s|configvolume=%s,%s,%s,%s|env=%s|extracontainers=%s|"+
-		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d|numerictargetport=%t|shellsidecar=%t",
+		"maxunavailable=%d|minavailable=%d|readydelay=%d|initdelay=%d|numerictargetport=%t|shellsidecar=%t|"+
+		"unnamedports=%t|extraservices=%s",
 		ns, tpl.Name, tpl.Kind, tpl.Replicas, tpl.Image, tpl.SvcName,
 		tpl.Headless, tpl.NoService, tpl.UDP, strings.Join(extra, ","), strings.Join(annos, ","),
 		tpl.Resources.Requests.CPU, tpl.Resources.Requests.Memory,
@@ -126,7 +133,7 @@ func workloadKey(ns string, tpl workloads.Template) string {
 		tpl.ConfigVolume.Name, tpl.ConfigVolume.Key, tpl.ConfigVolume.Content, tpl.ConfigVolume.MountPath,
 		strings.Join(env, ","), strings.Join(extraContainers, ";"),
 		tpl.MaxUnavailable, tpl.MinAvailable, tpl.ReadyDelaySeconds, tpl.InitDelaySeconds,
-		tpl.NumericTargetPort, tpl.ShellSidecar)
+		tpl.NumericTargetPort, tpl.ShellSidecar, tpl.UnnamedPorts, strings.Join(extraServices, ","))
 }
 
 func provisionWorkload(e Env, ns string, tpl workloads.Template) (*Workload, error) {
@@ -162,13 +169,14 @@ func provisionWorkload(e Env, ns string, tpl workloads.Template) (*Workload, err
 		return nil, fmt.Errorf("workload %s: %w", tpl.Name, err)
 	}
 	return &Workload{
-		Name:         tpl.Name,
-		Namespace:    ns,
-		Kind:         tpl.Kind,
-		Port:         int(tpl.Port),
-		SvcName:      tpl.SvcName,
-		ExtraPorts:   tpl.ExtraPorts,
-		MinAvailable: tpl.MinAvailable,
+		Name:          tpl.Name,
+		Namespace:     ns,
+		Kind:          tpl.Kind,
+		Port:          int(tpl.Port),
+		SvcName:       tpl.SvcName,
+		ExtraPorts:    tpl.ExtraPorts,
+		ExtraServices: tpl.ExtraServices,
+		MinAvailable:  tpl.MinAvailable,
 	}, nil
 }
 
@@ -210,6 +218,11 @@ func destroyWorkload(e Env, w *Workload) error {
 	}
 	if w.MinAvailable != 0 {
 		if _, err := e.R.Kubectl(e.Ctx, w.Namespace, "delete", "pdb", w.Name, "--ignore-not-found"); err != nil {
+			return err
+		}
+	}
+	for _, svc := range w.ExtraServices {
+		if _, err := e.R.Kubectl(e.Ctx, w.Namespace, "delete", "service", svc.Name, "--ignore-not-found"); err != nil {
 			return err
 		}
 	}

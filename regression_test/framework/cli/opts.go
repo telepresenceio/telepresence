@@ -41,6 +41,11 @@ func Container(name string) InterceptOpt {
 	return func() []string { return []string{"--container", name} }
 }
 
+// Service sets --service name.
+func Service(name string) InterceptOpt {
+	return func() []string { return []string{"--service", name} }
+}
+
 // WorkloadFlag sets --workload name.
 func WorkloadFlag(name string) InterceptOpt {
 	return func() []string { return []string{"--workload", name} }
