@@ -73,9 +73,13 @@ results in a http request with header `Host: some-host`. Now, if a service-mesh 
 It is common that clusters used in development, such as Minikube, Minishift or k3s, run on the same host as the Telepresence client, often in a Docker container. Such clusters may have access to host network, which means that both DNS and L4 routing may be subjected to recursion.
 
 ### DNS recursion
-When a local cluster's DNS-resolver fails to resolve a hostname, it may fall back to querying the local host network. This means that the Telepresence resolver will be asked to resolve a query that was issued from the cluster. Telepresence must check if such a query is recursive because there is a chance that it actually originated from the Telepresence DNS resolver and was dispatched to the `traffic-manager`, or a `traffic-agent`.
+The DNS server of a local cluster forwards a name that it cannot resolve to its upstream server, and on a local cluster that server is the workstation. The query then arrives at the Telepresence DNS resolver again, which sends it to the cluster once more. The lookup goes in circles until it times out.
 
-Telepresence handles this by sending one initial DNS-query to resolve the hostname "tel2-recursion-check.kube-system". If the cluster runs locally, and has access to the local host's network, then that query will recurse back into the Telepresence resolver. Telepresence remembers this and alters its own behavior so that queries that are believed to be recursions are detected and respond with an NXNAME record. Telepresence performs this solution to the best of its ability, but may not be completely accurate in all situations. There's a chance that the DNS-resolver will yield a false negative for the second query if the same hostname is queried more than once in rapid succession, that is when the second query is made before the first query has received a response from the cluster.
+A pod resolves a short name by trying it with each entry of its DNS search list. The first entries are inside the cluster domain, and the cluster's DNS server answers those itself. The last attempts are outside the cluster domain, and those are the ones that get forwarded.
+
+Telepresence stops the loop on the cluster side. When the client setting [dns.recursionCheck](config.md#recursioncheck) is on, the client marks each lookup of a name that belongs to the cluster, and the `traffic-manager` or `traffic-agent` that resolves it then only tries the name inside the cluster domain. A name that does not exist gets the answer "not found" at once, and nothing is forwarded to the workstation.
+
+The Helm chart turns the setting on for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled, which it is by default on a local cluster. A name that matches `dns.includeSuffixes` is not covered, because such a name is meant to be resolved outside the cluster.
 
 ##### Footnotes:
 [^1]: The error message from an attempt to create a service in a bad subnet contains the service subnet. The trick of creating a dummy service is currently the only way to get Kubernetes to expose that subnet.

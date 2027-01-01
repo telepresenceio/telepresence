@@ -89,6 +89,10 @@ helm upgrade --install traffic-manager charts/telepresence-oss \
   --set routeController.enabled=false
 ```
 
+Enabling the route controller also turns on the client setting [dns.recursionCheck](config.md#recursioncheck)
+for every client that connects, unless `client.dns.recursionCheck` is set in the chart's values. That
+setting prevents the DNS loop that the same kind of cluster is subject to.
+
 ### Helm values
 
 | Value | Default | Description |
