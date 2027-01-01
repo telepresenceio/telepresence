@@ -474,9 +474,6 @@ func newSession(
 	s.dnsServer = dns.NewServer(dnsCfg, s.Namespace, s.clusterLookup)
 	s.SetTopLevelDomains(nil)
 
-	// Set ourselves as the default dialer for the session.
-	s.Context = tunnel.WithDialer(s.Context, s)
-
 	// Terminate the routes watcher
 	go func() {
 		<-s.Done()
@@ -1909,26 +1906,6 @@ func (s *session) ManagerVersion() semver.Version {
 	ver := s.managerVersion
 	s.managerConnMu.Unlock()
 	return ver
-}
-
-func (s *session) DialTCP(ctx context.Context, addr netip.AddrPort) (conn net.Conn, err error) {
-	var d tunnel.Dialer
-	if s.tunVif != nil && s.tunVif.Router.Routes(addr.Addr()) {
-		d = s.tunVif
-	} else {
-		d = tunnel.DefaultDialer{}
-	}
-	return d.DialTCP(ctx, addr)
-}
-
-func (s *session) DialUDP(ctx context.Context, localAddr netip.AddrPort, remoteAddr netip.AddrPort) (conn net.Conn, err error) {
-	var d tunnel.Dialer
-	if s.tunVif != nil && s.tunVif.Router.Routes(remoteAddr.Addr()) {
-		d = s.tunVif
-	} else {
-		d = tunnel.DefaultDialer{}
-	}
-	return d.DialUDP(ctx, localAddr, remoteAddr)
 }
 
 func (s *session) MarkActivity() {

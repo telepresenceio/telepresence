@@ -14,6 +14,12 @@ With <code>--env-syntax cmd</code>, names and values were written without escapi
 While the client connected to one traffic-agent pod, every other new connection and name lookup from the workstation waited for that attempt. An attempt to reach a pod that was gone lasted up to <code>timeouts.trafficAgentConnect</code>, 15 seconds by default, so a rollout of intercepted or replaced workloads could stop all new connections for minutes. An attempt to connect to one traffic-agent now delays only the connections that need that agent, and removing a pod cancels the attempt. Reported by <code>jordan-barbosa-lendbuzz</code>.
 </div>
 
+## <div style="display:flex;"><img src="images/bugfix.png" alt="bugfix" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">A handler address in a cluster subnet works and does not stop the root daemon</div></div>
+<div style="margin-left: 15px">
+
+When the <code>--address</code> of an intercept was inside a subnet that Telepresence routes to the cluster, such as a pod IP, TCP traffic never reached that address, and the first UDP datagram stopped the root daemon. The root daemon now connects to such an address in the same way as to any other address, so the traffic reaches it through the cluster.
+</div>
+
 ## Version 2.36.0 <span style="font-size: 16px;">(December 31)</span>
 ## <div style="display:flex;"><img src="images/change.png" alt="change" style="width:30px;height:fit-content;"/><div style="display:flex;margin-left:7px;">[Telepresence uses Helm 4](reference/rbac#generating-rbac)</div></div>
 <div style="margin-left: 15px">

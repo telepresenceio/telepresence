@@ -1,13 +1,16 @@
 package rt
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/workloads"
@@ -51,6 +54,51 @@ func (w *Workload) ServiceURLNamed(name string) (url string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// runningPodTimeout bounds RunningPod.
+const runningPodTimeout = 30 * time.Second
+
+// RunningPod returns the name and IP of the single running pod of wl, and
+// fails t unless there is exactly one within runningPodTimeout.
+func RunningPod(t testing.TB, ctx context.Context, wl *Workload) (name string, ip netip.Addr) {
+	t.Helper()
+	deadline := time.Now().Add(runningPodTimeout)
+	for {
+		var pods struct {
+			Items []struct {
+				Metadata struct {
+					Name              string `json:"name"`
+					DeletionTimestamp string `json:"deletionTimestamp"`
+				} `json:"metadata"`
+				Status struct {
+					Phase string `json:"phase"`
+					PodIP string `json:"podIP"`
+				} `json:"status"`
+			} `json:"items"`
+		}
+		err := R().KubectlJSON(ctx, wl.Namespace, &pods, "get", "pods", "-l", "app="+wl.Name)
+		if err == nil {
+			var names, ips []string
+			for _, p := range pods.Items {
+				if p.Metadata.DeletionTimestamp == "" && p.Status.Phase == "Running" && p.Status.PodIP != "" {
+					names = append(names, p.Metadata.Name)
+					ips = append(ips, p.Status.PodIP)
+				}
+			}
+			if len(ips) == 1 {
+				if ip, err = netip.ParseAddr(ips[0]); err == nil {
+					return names[0], ip
+				}
+			} else {
+				err = fmt.Errorf("%d running pods", len(ips))
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("workload %s: no single running pod within %s: %v", wl.Name, runningPodTimeout, err)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // WorkloadFixture renders tpl in ns, applies it, and waits for the rollout.

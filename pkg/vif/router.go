@@ -129,28 +129,6 @@ func devicePrefix(name string) string {
 	return strings.TrimRightFunc(name, func(r rune) bool { return r >= '0' && r <= '9' })
 }
 
-func (rt *Router) Routes(addr netip.Addr) bool {
-	rt.RLock()
-	hasRoute := false
-	for _, sn := range rt.routedSubnets {
-		if sn.Contains(addr) {
-			hasRoute = true
-			break
-		}
-	}
-	if hasRoute {
-		for i := range rt.staticOverrides {
-			rn := &rt.staticOverrides[i]
-			if rn.RoutedNet.Contains(addr) && uint32(rn.InterfaceIndex) != rt.device.Index() {
-				hasRoute = false
-				break
-			}
-		}
-	}
-	rt.RUnlock()
-	return hasRoute
-}
-
 func (rt *Router) UpdateRoutes(ctx context.Context, pleaseProxy, dontProxy, dontProxyOverrides []netip.Prefix) error {
 	rt.Lock()
 	defer rt.Unlock()

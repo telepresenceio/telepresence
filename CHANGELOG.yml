@@ -51,6 +51,15 @@ items:
           a pod cancels the attempt. Reported by
           <code>jordan-barbosa-lendbuzz</code>.
         docs: https://github.com/telepresenceio/telepresence/issues/4449
+      - type: bugfix
+        title: A handler address in a cluster subnet works and does not stop the root daemon
+        body: >-
+          When the <code>--address</code> of an intercept was inside a subnet
+          that Telepresence routes to the cluster, such as a pod IP, TCP
+          traffic never reached that address, and the first UDP datagram
+          stopped the root daemon. The root daemon now connects to such an
+          address in the same way as to any other address, so the traffic
+          reaches it through the cluster.
   - version: 2.36.0
     date: 2026-12-31
     notes:
