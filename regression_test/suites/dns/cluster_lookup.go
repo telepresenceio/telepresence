@@ -17,6 +17,10 @@ const (
 	// resolverReadyTimeout is how long the root daemon is given to send
 	// lookups to the expected resolver.
 	resolverReadyTimeout = 30 * time.Second
+
+	// includedSuffix is a DNS include suffix that neither public DNS nor a
+	// local network's DNS server knows.
+	includedSuffix = ".tel2-rtest-loop"
 )
 
 // ClusterLookup proves how the traffic-manager and a traffic-agent resolve
@@ -50,6 +54,24 @@ func (s *ClusterLookup) Test_UnknownNameViaTrafficAgent() {
 	s.namespaces()
 	s.attachAgent()
 	s.requireUnknownNames(viaAgent, s.agentNS)
+}
+
+// Test_UnknownNameWithIncludeSuffix proves that a name that does not exist
+// under a DNS include suffix is answered "not found" at once. The cluster's DNS
+// server may forward such a name back to the workstation.
+func (s *ClusterLookup) Test_UnknownNameWithIncludeSuffix() {
+	s.namespaces()
+	t := s.T()
+	path, err := rt.WithKubeConfigExtension(rt.Env{Ctx: s.Ctx(), T: t, R: s.R()}, map[string]any{
+		"dns": map[string]any{"includeSuffixes": []string{includedSuffix}},
+	})
+	s.Require().NoError(err)
+	s.connect(s.managerNS, rt.ConnWithKubeconfig(path))
+	s.awaitResolver(viaManager, s.managerNS)
+
+	name := freshLabel() + includedSuffix
+	requireNotFound(s.Ctx(), t, lookupHost(name), name)
+	s.True(daemonAsked(s.R(), viaManager, name), "the root daemon did not ask the %s for %s", viaManager, name)
 }
 
 // Test_HostAliasViaTrafficAgent proves that a traffic-agent resolves a name
@@ -90,9 +112,10 @@ func (s *ClusterLookup) namespaces() {
 
 // connect connects to ns with no other namespace mapped, for the duration of
 // the test.
-func (s *ClusterLookup) connect(ns string) *rt.Conn {
+func (s *ClusterLookup) connect(ns string, opts ...rt.ConnOpt) *rt.Conn {
 	t := s.T()
-	conn := rt.Mutate(t, rt.ConnectionFixture(ns, rt.ConnExtraArgs("--mapped-namespaces", ns)))
+	opts = append(opts, rt.ConnExtraArgs("--mapped-namespaces", ns))
+	conn := rt.Mutate(t, rt.ConnectionFixture(ns, opts...))
 	t.Cleanup(func() { conn.Disconnect(t) })
 	return conn
 }
