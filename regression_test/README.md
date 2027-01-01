@@ -200,8 +200,9 @@ for now.
   sidecar a UDP-echo server),
   `ReadyDelaySeconds` (Deployment only: adds a sidecar that keeps the pod
   not Ready for that long), `InitDelaySeconds` (Deployment only: adds an
-  init container that sleeps that long) and `ShellSidecar` (Deployment only:
-  adds a root `shell` sidecar that shares the pod's process namespace).
+  init container that sleeps that long), `ShellSidecar` (Deployment only:
+  adds a root `shell` sidecar that shares the pod's process namespace) and
+  `HostAliases` (Deployment and ReplicaSet: the pod's `hostAliases`).
 - **No hard-coded ports.** Local listeners bind `:0` (`s.LocalEcho()`);
   the only fixed numbers are external facts (the echo image's 8080, a
   NodePort under test) and must say so.

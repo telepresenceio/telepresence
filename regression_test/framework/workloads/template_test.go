@@ -247,6 +247,25 @@ func TestRender_NumericServicePorts(t *testing.T) {
 	}
 }
 
+// TestRender_HostAliases checks that HostAliases renders as the pod spec's
+// hostAliases.
+func TestRender_HostAliases(t *testing.T) {
+	tpl := Echo("alias-echo")
+	tpl.HostAliases = []HostAlias{{IP: "192.0.2.10", Hostnames: []string{"one.rtest-ns", "two"}}}
+	spec, _ := workloadDoc(t, renderDocs(t, tpl, "rtest-ns"), "Deployment")["spec"].(map[string]any)
+	tmpl, _ := spec["template"].(map[string]any)
+	podSpec, _ := tmpl["spec"].(map[string]any)
+	aliases, _ := podSpec["hostAliases"].([]any)
+	if len(aliases) != 1 {
+		t.Fatalf("spec.template.spec.hostAliases = %v, want one entry", podSpec["hostAliases"])
+	}
+	alias, _ := aliases[0].(map[string]any)
+	names, _ := alias["hostnames"].([]any)
+	if alias["ip"] != "192.0.2.10" || len(names) != 2 || names[0] != "one.rtest-ns" || names[1] != "two" {
+		t.Fatalf("hostAliases[0] = %v", alias)
+	}
+}
+
 // envHas reports whether env (a decoded container env list) declares name
 // with value.
 func envHas(env []any, name, value string) bool {
