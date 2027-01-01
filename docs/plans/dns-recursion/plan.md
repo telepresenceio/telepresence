@@ -1,6 +1,7 @@
 # Stop the DNS loop on local clusters
 
-Status: draft for review. Nothing is implemented.
+Status: approved by Thomas on 2027-01-01, with the recommendations for D1
+to D3. Implementation is in progress.
 
 ## Goal
 
@@ -396,10 +397,12 @@ the fix is verified on kind-dev.
   of `client.dns.recursionCheck`.
 - `CHANGELOG.yml`: one `change` entry.
 
-## Decisions for Thomas
+## Decisions
 
-| Id | Question | My recommendation |
-|----|----------|-------------------|
+All three are decided as recommended.
+
+| Id | Question | Decision |
+|----|----------|----------|
 | D1 | Field 3 of `SessionInfo` gets a new meaning. Code outside this repository that reads it as an install id, such as a fork or a private traffic-manager, would get an empty value from a new traffic-manager | Accept it. Nothing in this repository reads the field |
 | D2 | Version | 2.37.0. It replaces the lookup code on every cluster and changes what a setting does, which is more than a patch |
 | D3 | A user cannot turn the setting off in `config.yml` when the chart turns it on | Accept it. The chart is the place to turn it off, with `client.dns.recursionCheck=false`. The other choice is a setting with three states, which changes the config type |
