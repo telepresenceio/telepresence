@@ -65,8 +65,8 @@ addresses. It does not see a DNS forward.
 1. The traffic-manager and the traffic-agent get one lookup implementation
    that asks the pod's DNS server directly. The code that goes through Go's
    resolver is removed. This holds on every cluster.
-2. That lookup can skip the upstream step for a request that is marked as a
-   lookup of a cluster name.
+2. That lookup skips the upstream step for a request that carries the new
+   field `cluster_only`.
 3. The root daemon marks cluster names when `dns.recursionCheck` is on.
    With the setting off, it marks nothing, and every lookup behaves as
    today.
