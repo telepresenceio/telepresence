@@ -5,8 +5,8 @@ Status: draft for review. Nothing is implemented.
 ## Goal
 
 A lookup of a name that does not exist must answer "not found" at once on a
-local cluster, without any client setting. Today it hangs for more than a
-minute on kind unless the user has set `dns.recursionCheck`.
+local cluster, without any setting. Today it hangs for more than a minute
+on kind unless the user has set `dns.recursionCheck`.
 
 ## The problem
 
@@ -58,40 +58,56 @@ addresses. It does not see a DNS forward.
 
 ## Design
 
-Two changes on the cluster side. The client does nothing.
+Three changes. There is no setting and no test for the kind of cluster.
 
-1. One lookup implementation. The traffic-manager and the traffic-agent
-   ask the pod's DNS server directly. The code that goes through Go's
-   resolver is removed. This holds on every cluster.
-2. On a local cluster, that lookup skips the upstream step.
+1. The root daemon tells the cluster side which lookups are for a cluster
+   name.
+2. The traffic-manager and the traffic-agent get one lookup implementation
+   that asks the pod's DNS server directly. The code that goes through Go's
+   resolver is removed.
+3. For a cluster name, that lookup skips the upstream step. This holds on
+   every cluster.
 
-### The gate
+### Two kinds of names
 
-A new chart value with the same three states as `routeController.enabled`:
+The root daemon sends a name to the cluster for one of these reasons
+(`shouldDoClusterLookup` in `pkg/client/rootd/dns/server.go`):
 
-```yaml
-clusterDNS:
-  # skipUpstream makes the traffic-manager and the traffic-agents resolve
-  # only names that the cluster's DNS owns:
-  #   null (default) - on when image.registry is "local" or starts with "localhost:"
-  #   true           - always on
-  #   false          - always off, even on local clusters
-  skipUpstream: ~
-```
+| Reason | Example | Kind |
+|--------|---------|------|
+| Single label | `foo` | cluster name |
+| Ends with a search domain of the connection | `foo.<connected ns>` | cluster name |
+| Ends with a mapped namespace | `foo.<ns>`, `foo.<ns>.svc` | cluster name |
+| Ends with the cluster domain | `foo.<ns>.svc.cluster.local` | cluster name |
+| Matches an include suffix | `db.private`, `api.internal.example` | outside name |
 
-The test for a local cluster is written twice in the chart today, once in
-each route controller template. It moves to one named template in
-`_helpers.tpl`, and all three places use it.
+CoreDNS owns the answer for a cluster name. The upstream step almost never
+helps there.
 
-The chart resolves the value to true or false and hands it to the
-traffic-manager as an environment setting.
+An outside name is the opposite. The user included the suffix because the
+cluster can resolve it and the workstation cannot. The answer comes from
+the node's DNS server, such as a private cloud zone, or from a mesh proxy.
+The upstream step is the reason such a name is sent at all.
+
+When an include suffix matches, the name counts as an outside name, also
+when another rule matches too.
+
+### The request
+
+`LookupRequest` and `DNSRequest` in `rpc/manager` get one new field. The
+traffic-agent's `Lookup` uses the same `LookupRequest`, so `rpc/agent`
+needs no message of its own.
+
+The root daemon sets the field for a cluster name. An absent field means
+today's behavior: all candidates are asked. See decision D1 for the form of
+the field.
 
 ### The lookup
 
 One new function in `pkg/dnsproxy` resolves a name and a record type by
 asking the pod's DNS server directly. It uses the `miekg/dns` library,
 which the traffic-manager and the traffic-agent already link. It is the
-only lookup implementation on the cluster side, with or without the gate.
+only lookup implementation on the cluster side.
 
 1. Look the name up in the pod's `/etc/hosts`. A match is the answer. This
    keeps `hostAliases` working.
@@ -100,7 +116,7 @@ only lookup implementation on the cluster side, with or without the gate.
 3. Get the candidate names from `ClientConfig.NameList`. It returns them in
    the order that a resolver tries them. The library wrote it after Go's own
    logic, so the rules are not copied here.
-4. Only when the gate is on: drop every candidate that is outside the
+4. Only for a cluster name: drop every candidate that is outside the
    cluster domain. A reverse name (`in-addr.arpa`, `ip6.arpa`) is kept.
 5. Ask the DNS server for each remaining candidate, in order, until one
    gives an answer. A lookup of addresses asks for A and AAAA. An answer
@@ -108,14 +124,15 @@ only lookup implementation on the cluster side, with or without the gate.
 6. Return the records and the result code as the DNS server gave them,
    under the name that was asked.
 
-The function knows every name before it sends it. With the gate on, no
+The function knows every name before it sends it. For a cluster name, no
 query leaves the pod for a name that CoreDNS would forward.
 
 The result is the answer that the pod itself would get. These keep
 working:
 
 - the pod's namespace (`foo` becomes `foo.<pod-ns>.svc.cluster.local`)
-- extra search domains from `dnsConfig.searches`
+- extra search domains from `dnsConfig.searches`, when they lie inside the
+  cluster domain
 - `hostAliases`
 - the order for a two-label name such as `web-0.nginx`: the pod of a
   headless service in the own namespace first, then service `web-0` in
@@ -151,76 +168,78 @@ The new function does these itself, because Go's resolver no longer does:
 
 The library does not read the `rotate` option. The new function ignores it.
 
-I first planned to keep Go's resolver and trap its queries on the
-connection to the DNS server. That decodes each query a second time only to
-learn a name that the caller already had. The direct lookup avoids it.
-
 ### Traffic-manager
 
 - `Lookup` and `LookupDNS` (`cmd/traffic/cmd/manager/service.go`) call the
-  new function.
+  new function and pass the kind of name from the request.
 - The rules that append the client's namespace to a name stay. They exist
   because the traffic-manager runs in another namespace than the client
   asks from.
-- The traffic-manager already knows the cluster domain.
 
 ### Traffic-agent
 
-- The agent config (`agentconfig.Sidecar`) gets the gate and the cluster
-  domain. The generator (`pkg/agentmap/generator.go`) already has the
-  cluster domain and gets the gate from the traffic-manager's environment.
-- `Lookup` (`cmd/traffic/cmd/agent/server.go`) calls the new function.
+- `Lookup` (`cmd/traffic/cmd/agent/server.go`) calls the new function and
+  passes the kind of name from the request.
+- The traffic-agent does not know the cluster domain today. It gets it
+  with the request (D1).
 - Node agents are not used for lookups today (`GetRandomAgent` skips them),
   so they need no change.
 
 ### Client
 
-Removed from the root daemon (`pkg/client/rootd/dns/server.go`):
-
-- the probe at connect (`performRecursionCheck`)
-- the per-query guess (`resolveWithRecursionCheck`)
-- the state and constants that only those two use
+- `shouldDoClusterLookup` reports the kind of name together with its yes
+  or no. The root daemon puts the kind in the request.
+- Removed from the root daemon (`pkg/client/rootd/dns/server.go`): the
+  probe at connect (`performRecursionCheck`), the per-query guess
+  (`resolveWithRecursionCheck`), and the state and constants that only
+  those two use.
 
 The DNS server becomes ready without the half second wait.
 
-## What is lost when the gate is on
+## What changes for a user
 
-- A name that only the node's DNS server can answer is "not found" through
-  the cluster. On a looping cluster that server is the workstation, which
-  sends the name straight back, so I expect no real loss. This is reasoning
-  from the measured loop. It is not tested.
-- A name outside the cluster domain that a mesh DNS proxy or a CoreDNS
-  plugin (`hosts`, `rewrite`) answers is also "not found". The current check
-  keeps such a name when the answer arrives within 500 ms.
-- A cluster installed with `image.registry=local` that does not loop loses
-  the upstream step without need. `clusterDNS.skipUpstream=false` turns the
-  gate off.
+### On a local cluster
 
-## Who is covered
+- An unknown cluster name answers "not found" at once. This needs no
+  setting and covers released images from `ghcr.io` as well.
+- An outside name still takes the upstream step, so an include suffix on a
+  local cluster still loops. That is today's default behavior. Such a
+  setting has little use there, because the cluster's upstream is the
+  workstation. The user who relied on `dns.recursionCheck` for it loses
+  that check.
 
-| Setup | Covered |
-|-------|---------|
-| Images loaded into a local cluster (`image.registry=local` or `localhost:*`) | Yes, automatically |
-| Released images from `ghcr.io` on kind, minikube or Docker Desktop | Only with `clusterDNS.skipUpstream=true` |
-| Remote cluster | Not affected, gate is off |
-| New client, old traffic-manager or traffic-agent, local cluster | No. An unknown name hangs, as it does today by default |
+### On a remote cluster
 
-The last row is accepted: on a local setup the traffic-manager and the
-traffic-agents are replaced together with the client (Thomas, 2027-01-01).
+- A cluster name that does not exist is no longer sent on to the company's
+  or the cloud's DNS server, and "not found" comes faster.
+- Two cases stop resolving through the cluster:
+  - a short name that only the node's search domain answers, such as `wiki`
+    becoming `wiki.corp.example` on the node
+  - a real host `foo.dev` when a namespace named `dev` is mapped
+- I expect both to be rare. I cannot measure that. An include suffix brings
+  either case back, because it makes the name an outside name.
+- Include suffixes and mesh names behave as today.
 
 ## Compatibility
 
-- `rpc/manager` and `rpc/agent` do not change.
-- Every lookup on every cluster goes through new code. The answers should
-  be the same as today for a name that resolves. The regression suite for
-  DNS runs against it on each run, and the whole suite depends on it.
-- The agent config gets new optional fields. An old traffic-agent ignores
-  them. A new traffic-agent with an old config has the gate off.
-- `dns.recursionCheck` can arrive from three places: the user's
-  `config.yml`, the chart value `client.dns.recursionCheck`, and a
-  kubeconfig extension. The first only logs an error for an unknown key and
-  loads the rest. The kubeconfig extension is parsed strictly, so an unknown
-  key there fails the connect. See decision D3.
+| Client | Traffic-manager and traffic-agent | Result |
+|--------|-----------------------------------|--------|
+| new | new | the design above |
+| new | old | the field is ignored. Today's default behavior. A local cluster loops on an unknown name |
+| old | new | the field is absent. All candidates are asked, as today |
+
+The second row is accepted: on a local setup the traffic-manager and the
+traffic-agents are replaced together with the client (Thomas, 2027-01-01).
+
+Every lookup on every cluster goes through new code. The answers should be
+the same as today for a name that resolves. The regression suite for DNS
+runs against it on each run, and the whole suite depends on it.
+
+`dns.recursionCheck` can arrive from three places: the user's `config.yml`,
+the chart value `client.dns.recursionCheck`, and a kubeconfig extension.
+The first only logs an error for an unknown key and loads the rest. The
+kubeconfig extension is parsed strictly, so an unknown key there fails the
+connect. See decision D2.
 
 ## Tests
 
@@ -235,18 +254,20 @@ cluster:
 3. The existing `Test_ServiceNameForms` and `Test_HeadlessPodSubdomain`
    must pass unchanged. They cover the name forms that must keep working.
 4. A workload with a `hostAliases` entry: the alias resolves through the
-   traffic-agent with the gate on.
-
-Chart test in `regression_test/golden`: the gate is on for a local
-registry, off for `ghcr.io`, and follows an explicit `true` or `false`.
+   traffic-agent.
+5. One record type other than A and AAAA, such as the SRV record of a
+   service port, so `LookupDNS` has a test on a cluster.
 
 Unit tests for the new function, against a DNS server that the test starts
 itself: the candidates are asked in the resolver's order, a name in the
 hosts file is answered without a query, a cut-short answer is asked again
-over TCP, and with the gate on no name outside the cluster domain reaches
+over TCP, and for a cluster name no name outside the cluster domain reaches
 the server. The cluster path cannot show which queries were never sent, so
 this needs unit tests. They replace the tests in
 `pkg/dnsproxy/lookup_test.go`.
+
+One unit test for the kind of name in the root daemon, one case per row of
+the table above. A cluster cannot show which kind was sent.
 
 Tests 1 and 2 only prove the fix on a cluster that loops. CI runs on
 minikube with a local registry. Whether that setup loops is not known, so
@@ -254,24 +275,23 @@ the fix is verified on kind-dev.
 
 ## Docs and changelog
 
-- `docs/reference/routing.md`: rewrite "DNS recursion" to describe the gate.
+- `docs/reference/routing.md`: rewrite "DNS recursion". It describes the
+  two kinds of names and says that an include suffix on a local cluster can
+  still loop.
 - `docs/reference/config.md`: remove `recursionCheck`, or mark it as
-  ignored (D3).
-- `docs/reference/route-controller.md`: one line that points to the DNS
-  gate, since both exist for the same reason.
-- `charts/telepresence-oss/README.md` and `values.schema.yaml`: the new
-  value.
-- `CHANGELOG.yml`: one `change` entry for the gate and the removed check.
+  ignored (D2). Say under `includeSuffixes` that such a name is resolved
+  with the upstream step.
+- `CHANGELOG.yml`: one `change` entry. It names the two cases that stop
+  resolving through a remote cluster, and the include suffix as the way to
+  get them back.
 
 ## Decisions for Thomas
 
 | Id | Question | My recommendation |
 |----|----------|-------------------|
-| D1 | Name of the chart value | `clusterDNS.skipUpstream` |
-| D2 | Own value, or follow `routeController.enabled` | Own value with the same automatic rule. The route controller needs a privileged DaemonSet that someone may turn off |
-| D3 | What happens to `dns.recursionCheck` | Keep the key accepted and ignored, with one warning in the log, so that an existing kubeconfig extension or chart value does not break a connect. Remove it from the docs |
-| D4 | Version | 2.37.0. It adds a chart value and removes a client behavior, which is more than a patch |
-| D5 | Docs for released images on a local cluster | Add a short section that tells the user to set `clusterDNS.skipUpstream=true` and `routeController.enabled=true` |
+| D1 | Form of the new request field | One optional string that holds the cluster domain, meaning "resolve only inside this domain". The root daemon knows the cluster domain and the traffic-agent does not, so one field serves both needs. The other choice is a true or false field plus the cluster domain in the agent config, which changes every injected pod |
+| D2 | What happens to `dns.recursionCheck` | Keep the key accepted and ignored, with one warning in the log, so that an existing kubeconfig extension or chart value does not break a connect. Remove it from the docs |
+| D3 | Version | 2.37.0. It changes what resolves through a remote cluster and removes a client behavior, which is more than a patch |
 
 ## Not verified yet
 
@@ -284,24 +304,23 @@ the fix is verified on kind-dev.
 - Whether a pod with a mesh sidecar answers the direct queries in the same
   way as queries from Go's resolver. Both go to the server in
   `resolv.conf`, so I expect no difference.
-- Whether the loop also exists for reverse lookups. They pass through
-  unchanged in this plan.
-- Whether a change of the agent config restarts the pods that already have
-  a traffic-agent.
-- Whether a connect from a containerized daemon (`--docker`) can loop. The
-  current check is skipped there.
+- Whether the loop also exists for reverse lookups. They are kept as
+  candidates in this plan.
+- How a mapping (`dns.mappings`) is classified. I expect the kind of the
+  name it points to. I have not read that code path.
+- Whether the workstation's own resolver still gets its turn for a short
+  name after the cluster says "not found".
 - Behavior on minikube, k3d and Docker Desktop. Only kind was measured.
 
 ## Work items
 
-1. Chart: the named template for "local cluster", the new value, the
-   schema, the environment setting, the golden test.
+1. `rpc/manager`: the new field in `LookupRequest` and `DNSRequest`.
 2. `pkg/dnsproxy`: the direct lookup function and its unit tests. Remove
    `Lookup`, `lookupIP`, `useLookupName`, `svcFQN` and what only they use.
-3. Traffic-manager: read the setting, call the function in `Lookup` and
-   `LookupDNS`, pass the gate to the agent config generator.
-4. Traffic-agent: the agent config fields, call the function in `Lookup`.
-5. Root daemon: remove the probe and the guess. Handle the config key as
-   decided in D3.
-6. Regression tests 1, 2 and 4.
+3. Traffic-manager: call the function in `Lookup` and `LookupDNS`.
+4. Traffic-agent: call the function in `Lookup`.
+5. Root daemon: the kind of name and its unit test, the field in both
+   requests. Remove the probe and the guess. Handle the config key as
+   decided in D2.
+6. Regression tests 1, 2, 4 and 5.
 7. Docs and changelog. Remove this plan in the last commit.
