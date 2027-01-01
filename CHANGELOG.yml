@@ -24,6 +24,25 @@
 #
 # For older changes, see CHANGELOG.OLD.md
 items:
+  - version: 2.37.0
+    date: (TBD)
+    notes:
+      - type: change
+        title: DNS loops on local clusters are stopped in the cluster
+        body: >-
+          On a cluster that runs on the workstation, such as Kind or minikube,
+          the lookup of a name that did not exist could go in circles between
+          the cluster's DNS server and the Telepresence DNS server until it
+          timed out. With <code>dns.recursionCheck</code> on, the client now
+          marks the lookup of a name that belongs to the cluster, and the
+          traffic-manager or traffic-agent resolves such a name only inside
+          the cluster domain, so a name that does not exist is answered at
+          once. The Helm chart turns the setting on together with the
+          route-controller, which is the default with a local image registry.
+          The probe that the client sent at connect is gone. The traffic-manager
+          and the traffic-agent now send their queries to the cluster's DNS
+          server themselves, with the search list of their pod.
+        docs: reference/config#recursioncheck
   - version: 2.36.1
     date: (TBD)
     notes:
