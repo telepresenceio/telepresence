@@ -131,13 +131,13 @@ when another rule matches too.
 
 ### The request
 
-`LookupRequest` and `DNSRequest` in `rpc/manager` get one new field. The
-traffic-agent's `Lookup` uses the same `LookupRequest`, so `rpc/agent`
-needs no message of its own.
+`LookupRequest` and `DNSRequest` in `rpc/manager` get one new field, a
+true or false value that says "this is a cluster name". The traffic-agent's
+`Lookup` uses the same `LookupRequest`, so `rpc/agent` needs no message of
+its own.
 
 The root daemon sets the field for a cluster name when `dns.recursionCheck`
 is on. An absent field means today's behavior: all candidates are asked.
-See decision D1 for the form of the field.
 
 The traffic-manager and the traffic-agent know nothing about the setting.
 They act on the field alone.
@@ -221,7 +221,11 @@ The library does not read the `rotate` option. The new function ignores it.
 - `Lookup` (`cmd/traffic/cmd/agent/server.go`) calls the new function and
   passes the mark from the request.
 - The traffic-agent does not know the cluster domain today. It gets it
-  with the request (D1).
+  from the traffic-manager when it connects. `ArriveAsAgent` answers with a
+  `SessionInfo`, which already carries `manager_install_id` in that way. It
+  gets one more optional field for the cluster domain. See decision D1.
+- A traffic-agent that did not get a cluster domain treats a marked request
+  as an unmarked one.
 - Node agents are not used for lookups today (`GetRandomAgent` skips them),
   so they need no change.
 
@@ -271,6 +275,7 @@ With the setting on:
 | new | off | new or old | as today |
 | new | on | new | the design above |
 | new | on | old | the field is ignored. An unknown name loops. Today this mix answers in 0.5 s, because the guess still exists |
+| new | on | new traffic-agent, old traffic-manager | the traffic-agent gets no cluster domain and asks all candidates. An unknown name loops |
 | old | any | new | the field is absent. All candidates are asked. The old client's own check works as today |
 
 The third row is accepted: on a local setup the traffic-manager and the
@@ -337,7 +342,7 @@ the fix is verified on kind-dev.
 
 | Id | Question | My recommendation |
 |----|----------|-------------------|
-| D1 | Form of the new request field | One optional string that holds the cluster domain, meaning "resolve only inside this domain". The root daemon knows the cluster domain and the traffic-agent does not, so one field serves both needs. The other choice is a true or false field plus the cluster domain in the agent config, which changes every injected pod |
+| D1 | How the traffic-agent gets the cluster domain when it connects | One optional field in `SessionInfo`, set in the answer to `ArriveAsAgent`. `manager_install_id` is delivered in the same way. The other choice is a new call that the traffic-agent makes after it has arrived |
 | D2 | Version | 2.37.0. It replaces the lookup code on every cluster and changes what a setting does, which is more than a patch |
 | D3 | A user cannot turn the setting off in `config.yml` when the chart turns it on | Accept it. The chart is the place to turn it off, with `client.dns.recursionCheck=false`. The other choice is a setting with three states, which changes the config type |
 
@@ -364,11 +369,14 @@ the fix is verified on kind-dev.
 
 ## Work items
 
-1. `rpc/manager`: the new field in `LookupRequest` and `DNSRequest`.
+1. `rpc/manager`: the new true or false field in `LookupRequest` and
+   `DNSRequest`, and the cluster domain in `SessionInfo`.
 2. `pkg/dnsproxy`: the direct lookup function and its unit tests. Remove
    `Lookup`, `lookupIP`, `useLookupName`, `svcFQN` and what only they use.
-3. Traffic-manager: call the function in `Lookup` and `LookupDNS`.
-4. Traffic-agent: call the function in `Lookup`.
+3. Traffic-manager: call the function in `Lookup` and `LookupDNS`. Give
+   the cluster domain to an arriving traffic-agent.
+4. Traffic-agent: keep the cluster domain from the arrival, call the
+   function in `Lookup`.
 5. Root daemon: the kind of name, the mark in both requests when the
    setting is on, and the unit test. Remove the probe and the guess.
 6. Chart: the named template for the route controller's enablement, the
