@@ -302,18 +302,6 @@ With the setting on:
 | new | on | new | the design above |
 | new | on | old | the field is ignored. An unknown name loops. Today this mix answers in 0.5 s, because the guess still exists |
 | new | on | new traffic-agent, old traffic-manager | the traffic-agent gets no cluster domain and asks all candidates. An unknown name loops |
-
-Field 3 of `SessionInfo` across versions:
-
-| Sender | Receiver | What happens |
-|--------|----------|--------------|
-| new traffic-manager | old client | the field is not set. No released client reads it |
-| old traffic-manager | new client | the field holds the install id under the new name. A client never reads it |
-| old traffic-manager | new traffic-agent | the field is not set. See the row above |
-| new traffic-manager | old traffic-agent | the field holds the cluster domain. The old traffic-agent ignores it and sends it back, and the traffic-manager does not read it |
-
-The client stores its `SessionInfo` as JSON in its cache. The key of field
-3 changes with the rename. Nothing reads that value.
 | old | any | new | the field is absent. All candidates are asked. The old client's own check works as today |
 
 The third row is accepted: on a local setup the traffic-manager and the
@@ -325,6 +313,18 @@ run, and the whole suite depends on it.
 
 No config key is removed, so no existing `config.yml`, chart value or
 kubeconfig extension breaks.
+
+Field 3 of `SessionInfo` across versions:
+
+| Sender | Receiver | What happens |
+|--------|----------|--------------|
+| new traffic-manager | old client | the field is not set. No client in this repository reads it |
+| old traffic-manager | new client | the field holds the install id under the new name. A client never reads it |
+| old traffic-manager | new traffic-agent | the field is not set. See the fourth row of the first table |
+| new traffic-manager | old traffic-agent | the field holds the cluster domain. The old traffic-agent ignores it and sends it back, and the traffic-manager does not read it |
+
+The client stores its `SessionInfo` as JSON in its cache. The key of field
+3 changes with the rename. Nothing reads that value.
 
 ## Tests
 
