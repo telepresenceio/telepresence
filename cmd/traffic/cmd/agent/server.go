@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/netip"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/rpc/v2/agent"
 	rpc "github.com/telepresenceio/telepresence/rpc/v2/manager"
-	"github.com/telepresenceio/telepresence/v2/pkg/dnsproxy"
 	"github.com/telepresenceio/telepresence/v2/pkg/grpc/errors"
 	"github.com/telepresenceio/telepresence/v2/pkg/tunnel"
 	"github.com/telepresenceio/telepresence/v2/pkg/types"
@@ -47,7 +45,6 @@ func (s *state) Lookup(ctx context.Context, request *rpc.LookupRequest) (*rpc.Lo
 	if nl < 2 || name[nl-1] != '.' {
 		return nil, status.Errorf(codes.InvalidArgument, "empty name")
 	}
-	var ips []netip.Addr
 	response := &rpc.LookupResponse{}
 	// The caller's gRPC deadline (the client bounds every cluster lookup with its
 	// dns.lookupTimeout) governs the lookup. A resolution that needs search-path
@@ -59,10 +56,8 @@ func (s *state) Lookup(ctx context.Context, request *rpc.LookupRequest) (*rpc.Lo
 		ctx, cancel = context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", name[:nl-1])
-	if err != nil {
-		_, err = dnsproxy.MakeDNSError(err)
-	} else {
+	ips, _, err := s.resolver.Load().LookupAddrs(ctx, name, request.GetClusterOnly())
+	if err == nil {
 		response.Ips = make([][]byte, len(ips))
 		for i, ip := range ips {
 			if ip.Is4In6() {
