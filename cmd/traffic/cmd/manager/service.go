@@ -2468,13 +2468,20 @@ func (s *service) lookupFromManager(ctx context.Context, sessionID tunnel.Sessio
 	}
 	clog.Tracef(ctx, "traffic-manager: %s", name)
 	rrs, rCode, err := s.resolver.Resolve(ctx, qType, name, clusterOnly)
-	if err == nil && rCode == dns2.RcodeNameError {
+	if err == nil && len(rrs) == 0 && !dnsproxy.IsReverseName(name) {
 		// Could still be x.y.<client namespace>, but let's avoid x.<cluster domain>.<client namespace> and x.<client-namespace>.<client namespace>
 		if client != nil && nDots > 1 && client.Namespace != tmNamespace && !strings.HasSuffix(name, s.dotClusterDomain) && !hasDomainSuffix(name, client.Namespace) {
-			name += client.Namespace + "."
-			restoreName = true
-			clog.Debugf(ctx, "traffic-manager: %s", name)
-			rrs, rCode, err = s.resolver.Resolve(ctx, qType, name, clusterOnly)
+			nsName := name + client.Namespace + "."
+			clog.Debugf(ctx, "traffic-manager: %s", nsName)
+			nsRRs, nsCode, nsErr := s.resolver.Resolve(ctx, qType, nsName, clusterOnly)
+			switch {
+			case nsErr != nil:
+				rCode, err = nsCode, nsErr
+			case len(nsRRs) > 0:
+				rrs, rCode = nsRRs, nsCode
+				name = nsName
+				restoreName = true
+			}
 		}
 	}
 	if err != nil {

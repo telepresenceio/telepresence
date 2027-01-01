@@ -241,6 +241,54 @@ func TestResolver_Reverse(t *testing.T) {
 	require.Equal(t, []string{name}, s.names())
 }
 
+// A cluster cannot show which queries were never sent.
+func TestResolver_IPLiteral(t *testing.T) {
+	r, s := startResolver(t, nil)
+	ctx := testutil.NewContext(t, false)
+	for _, tc := range []struct {
+		ip           string
+		qType, other uint16
+	}{
+		{ip: "10.1.2.3", qType: dns.TypeA, other: dns.TypeAAAA},
+		{ip: "fd00::3", qType: dns.TypeAAAA, other: dns.TypeA},
+	} {
+		addrs, rCode, err := r.LookupAddrs(ctx, tc.ip+".", true)
+		require.NoError(t, err)
+		require.Equal(t, dns.RcodeSuccess, rCode)
+		require.Equal(t, addrList(tc.ip), addrs)
+
+		rrs, rCode, err := r.Resolve(ctx, tc.qType, tc.ip+".", false)
+		require.NoError(t, err)
+		require.Equal(t, dns.RcodeSuccess, rCode)
+		require.Len(t, rrs, 1)
+		require.Equal(t, tc.ip+".", rrs[0].Header().Name)
+		require.Equal(t, tc.qType, rrs[0].Header().Rrtype)
+		addr, ok := recordAddr(rrs[0])
+		require.True(t, ok)
+		require.Equal(t, netip.MustParseAddr(tc.ip), addr)
+
+		rrs, rCode, err = r.Resolve(ctx, tc.other, tc.ip+".", false)
+		require.NoError(t, err)
+		require.Equal(t, dns.RcodeSuccess, rCode)
+		require.Empty(t, rrs)
+	}
+	require.Empty(t, s.asked())
+}
+
+// A cluster cannot show which queries were never sent.
+func TestResolver_ReverseNameError(t *testing.T) {
+	ctx := testutil.NewContext(t, false)
+	for _, name := range []string{"4.3.2.1.in-addr.arpa.", "1.0.0.0.IP6.ARPA."} {
+		for _, clusterOnly := range []bool{false, true} {
+			r, s := startResolver(t, nil)
+			_, rCode, err := r.Resolve(ctx, dns.TypePTR, name, clusterOnly)
+			require.NoError(t, err)
+			require.Equal(t, dns.RcodeNameError, rCode)
+			require.Equal(t, []string{"udp " + name + " PTR"}, s.asked())
+		}
+	}
+}
+
 // A cluster cannot show that a name was asked only once and without the search list.
 func TestResolver_ClusterDomainName(t *testing.T) {
 	s, port := startTestDNS(t, nil)

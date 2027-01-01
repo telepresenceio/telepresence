@@ -53,10 +53,19 @@ func NewResolver(clusterDomain string) *Resolver {
 	}
 }
 
+// IsReverseName tells if name, with or without a trailing dot, is in one of the
+// domains used for reverse lookups.
+func IsReverseName(name string) bool {
+	name = strings.ToLower(dns.Fqdn(name))
+	return strings.HasSuffix(name, arpaV4) || strings.HasSuffix(name, arpaV6)
+}
+
 // Resolve returns the records of type qType for qName. The name is subject to
 // the search list, also when it ends with a dot, and the records are returned
 // under the name that was asked. When clusterOnly is true, no name outside the
-// cluster domain is asked for, except for reverse names.
+// cluster domain is asked for. A reverse name is always asked for, and only as
+// it is. The addresses of an IP address given as the name are answered without
+// a query.
 //
 // The returned int is a DNS result code. A name that does not exist gives
 // dns.RcodeNameError and no error.
@@ -151,6 +160,9 @@ func (o *outcome) result(ctx context.Context) (int, error) {
 // findAddresses returns a nil answer when no address was found, and then the
 // result code and error tell why.
 func (r *Resolver) findAddresses(ctx context.Context, name string, clusterOnly bool) (*addressAnswer, int, error) {
+	if addr, err := netip.ParseAddr(name); err == nil && addr.Zone() == "" {
+		return hostAnswer([]netip.Addr{addr.Unmap()}), dns.RcodeSuccess, nil
+	}
 	if addrs, ok := r.hostAddrs(name); ok {
 		return hostAnswer(addrs), dns.RcodeSuccess, nil
 	}
@@ -244,8 +256,10 @@ func (r *Resolver) resolveRecords(ctx context.Context, qType uint16, name, asked
 // has no trailing dot.
 func (r *Resolver) candidates(conf *dns.ClientConfig, name string, clusterOnly bool) []string {
 	var names []string
-	if r.inClusterDomain(dns.Fqdn(name)) {
-		names = []string{dns.Fqdn(name)}
+	fqdn := dns.Fqdn(name)
+	reverse := IsReverseName(fqdn)
+	if reverse || r.inClusterDomain(fqdn) {
+		names = []string{fqdn}
 	} else {
 		names = conf.NameList(name)
 	}
@@ -253,11 +267,7 @@ func (r *Resolver) candidates(conf *dns.ClientConfig, name string, clusterOnly b
 		if _, ok := dns.IsDomainName(candidate); !ok {
 			return true
 		}
-		if !clusterOnly || r.clusterDomain == "" || r.inClusterDomain(candidate) {
-			return false
-		}
-		lc := strings.ToLower(candidate)
-		return !(strings.HasSuffix(lc, arpaV4) || strings.HasSuffix(lc, arpaV6))
+		return clusterOnly && !reverse && r.clusterDomain != "" && !r.inClusterDomain(candidate)
 	})
 }
 
