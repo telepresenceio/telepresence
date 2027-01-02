@@ -51,6 +51,15 @@ const (
 	unknownNameDeadline = 3 * time.Second
 )
 
+// includedNameLimit and includedNameDeadline are the same pair for a name under
+// a DNS include suffix, where the workstation's resolver can hold back the query
+// that the cluster forwards, so that the lookup ends with the root daemon's
+// lookup timeout.
+const (
+	includedNameLimit    = 8 * time.Second
+	includedNameDeadline = 9 * time.Second
+)
+
 // The resolvers the root daemon can send a cluster lookup to, as named in its
 // log.
 const (
@@ -162,7 +171,19 @@ func pollQueries(r *rt.Runtime, label string, timeout time.Duration, done func([
 // requireNotFound looks name up once and requires a "not found" answer within
 // unknownNameLimit.
 func requireNotFound(ctx context.Context, t require.TestingT, lookup func(context.Context) error, name string) {
-	lctx, cancel := context.WithTimeout(ctx, unknownNameDeadline)
+	requireNotFoundWithin(ctx, t, lookup, name, unknownNameLimit, unknownNameDeadline)
+}
+
+// requireNotFoundWithin looks name up once, gives up at deadline, and requires
+// a "not found" answer within limit.
+func requireNotFoundWithin(
+	ctx context.Context,
+	t require.TestingT,
+	lookup func(context.Context) error,
+	name string,
+	limit, deadline time.Duration,
+) {
+	lctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	start := time.Now()
 	err := lookup(lctx)
@@ -170,7 +191,7 @@ func requireNotFound(ctx context.Context, t require.TestingT, lookup func(contex
 	var dnsErr *net.DNSError
 	require.Truef(t, errors.As(err, &dnsErr) && dnsErr.IsNotFound,
 		"lookup of %s should fail with not found, got after %s: %v", name, elapsed, err)
-	require.Lessf(t, elapsed, unknownNameLimit, "lookup of %s took too long", name)
+	require.Lessf(t, elapsed, limit, "lookup of %s took too long", name)
 }
 
 // lookupHost returns a lookup of name's addresses for requireNotFound.

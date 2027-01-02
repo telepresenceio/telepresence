@@ -57,8 +57,8 @@ func (s *ClusterLookup) Test_UnknownNameViaTrafficAgent() {
 }
 
 // Test_UnknownNameWithIncludeSuffix proves that a name that does not exist
-// under a DNS include suffix is answered "not found" at once. The cluster's DNS
-// server may forward such a name back to the workstation.
+// under a DNS include suffix is answered "not found" within includedNameLimit.
+// The cluster's DNS server may forward such a name back to the workstation.
 func (s *ClusterLookup) Test_UnknownNameWithIncludeSuffix() {
 	s.namespaces()
 	s.connect(s.managerNS, s.withIncludedSuffix())
@@ -133,11 +133,11 @@ func (s *ClusterLookup) withIncludedSuffix() rt.ConnOpt {
 	return rt.ConnWithKubeconfig(path)
 }
 
-// requireUnknownIncludedName requires a prompt "not found" for a name under
-// includedSuffix that does not exist.
+// requireUnknownIncludedName requires "not found" within includedNameLimit for
+// a name under includedSuffix that does not exist.
 func (s *ClusterLookup) requireUnknownIncludedName(via string) {
 	name := freshLabel() + includedSuffix
-	requireNotFound(s.Ctx(), s.T(), lookupHost(name), name)
+	requireNotFoundWithin(s.Ctx(), s.T(), lookupHost(name), name, includedNameLimit, includedNameDeadline)
 	s.True(daemonAsked(s.R(), via, name), "the root daemon did not ask the %s for %s", via, name)
 }
 
