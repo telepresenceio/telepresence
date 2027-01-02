@@ -1,7 +1,8 @@
 # Recognize a lookup that comes back from the cluster
 
-Status: draft for review. Nothing in this plan is implemented, except the
-regression test that shows the problem.
+Status: approved on 2027-01-02 with the decisions at the end. The
+regression test that shows the problem is written. The rest is being
+implemented.
 
 ## Goal
 
@@ -45,8 +46,9 @@ missed a returning query of another type than the one in flight.
 
 ## Design
 
-The cluster side marks its query in the letter case of the name. The root
-daemon recognizes the mark when the query comes back.
+The root daemon marks its lookup in the letter case of the name, and
+recognizes the mark when the query comes back. The change is in the root
+daemon only.
 
 DNS names are compared without regard to case, but the case is passed on
 unchanged. A DNS server that forwards a query sends the name as it got
@@ -57,11 +59,12 @@ sets a new ID and drops the options.
 ### The mark
 
 The mark is a pattern of upper and lower case over the letters of the
-name. It is computed from two inputs that both sides have: the ID of the
-client's session and the name in lower case.
+name. It is computed from the name in lower case and a random key that
+the DNS server of the root daemon creates when it starts. Nothing outside
+the root daemon knows the key.
 
-1. Compute SHA-256 over the session ID, a zero byte, and the fully
-   qualified name in lower case.
+1. Compute SHA-256 over the key and the fully qualified name in lower
+   case.
 2. Walk the ASCII letters of the name in order. The letter at position
    `i` is written in upper case when bit `i` of the hash is set, and in
    lower case otherwise. Letters past bit 255 stay in lower case.
@@ -72,73 +75,46 @@ client's session and the name in lower case.
 Example: `nosuch.tptest` can become `nOsuCH.tPTesT`.
 
 A program on the workstation asks for `nosuch.tptest`, or for another
-spelling that a person typed. It does not produce the pattern of this
-session for this name, so its query is never taken for a returning
-lookup, however many queries arrive for the same name.
+spelling that a person typed. It does not produce this pattern for this
+name, so its query is never taken for a returning lookup, however many
+queries arrive for the same name.
 
-The two functions live in `pkg/dnsproxy`, where both sides can use them:
+### Sending a lookup
 
-```go
-// MarkCase returns name with the letter case that marks a query of the
-// session with the given ID. The second result is false when the name
-// cannot carry a mark.
-func MarkCase(sessionID, name string) (string, bool)
+When `dns.recursionCheck` is on and the name is not a cluster name, the
+root daemon sends the name to the cluster with its mark. A cluster name
+is sent as it is, with `cluster_only` set: the cluster's DNS server
+answers those itself and never forwards them.
 
-// HasCaseMark tells if name has the letter case that MarkCase gives it.
-func HasCaseMark(sessionID, name string) bool
-```
+The records in the answer carry the marked spelling. The root daemon
+puts the name that was asked for back before it caches and answers.
 
-### Cluster side
+The traffic-manager and the traffic-agent do not change. They already
+pass the name to the cluster's DNS server in the case that they got it.
+No field is added to the lookup request.
 
-`Resolver` in `pkg/dnsproxy` gets the session ID with each lookup. When
-it is set, every candidate name outside the cluster domain is sent with
-its mark. Candidates inside the cluster domain are sent as they are: the
-cluster's DNS server answers those itself and never forwards them.
-
-The reply carries the name in the marked spelling. The resolver already
-returns its records under the name that was asked for, so the caller sees
-no difference.
-
-### Root daemon
+### Recognizing a lookup that comes back
 
 The DNS server of the root daemon checks each arriving query before it
 does anything else with the name:
 
-1. If `dns.recursionCheck` is on and the name has the mark of this
-   session, the query is the daemon's own lookup coming back. The answer
-   is "not found", at once.
+1. If `dns.recursionCheck` is on and the name has the mark, the query is
+   the daemon's own lookup coming back. The answer is "not found", at
+   once.
 2. Otherwise the query is handled as today.
 
 With that answer the cluster's DNS server finishes its own query, the
-cluster side gets "not found" for that candidate, and the first lookup
-ends after a few milliseconds.
+cluster side gets "not found" for that name, and the first lookup ends
+after a few milliseconds.
 
 If the cluster's DNS server can answer the name itself, for example from
 a hosts entry or a stub domain, nothing is forwarded and nothing comes
 back. The mark then has no effect.
 
-### The request
-
-`LookupRequest` and `DNSRequest` in `rpc/manager` get one more boolean:
-
-```proto
-// Send the candidate names outside the cluster domain with the letter
-// case that marks them as queries of this session.
-bool case_mark = N;
-```
-
-The client sets it on every lookup while `dns.recursionCheck` is on. The
-session ID is already in both requests.
-
-`cluster_only` stays as it is. It is the exact solution for a name that
-belongs to the cluster, and it does not depend on what the DNS servers
-between the cluster and the workstation do. The mark covers the names
-that `cluster_only` cannot cover.
-
-| Kind of name | `cluster_only` | `case_mark` | Result |
-|--------------|----------------|-------------|--------|
-| cluster name | set | set | only candidates inside the cluster domain are asked, and nothing is forwarded |
-| other name, sent to the cluster by an include suffix | not set | set | all candidates are asked, and a forwarded one is recognized when it comes back |
+| Kind of name | `cluster_only` | Marked | Result |
+|--------------|----------------|--------|--------|
+| cluster name | set | no | only candidates inside the cluster domain are asked, and nothing is forwarded |
+| other name, sent to the cluster by an include suffix | not set | yes | all candidates are asked, and the name is recognized when it comes back |
 
 ### When the mark is lost
 
@@ -168,11 +144,10 @@ timed out in the cluster is not tried again for 5 s.
 
 ## Compatibility
 
-| Client | Traffic-manager and traffic-agent | Result |
-|--------|-----------------------------------|--------|
-| new, setting on | new | the design above |
-| new, setting on | old | the field is ignored, and no query is marked. The timeout cache bounds the loop to 4 s |
-| old | new | the field is absent, and no query is marked. The old client's own check works as before |
+The mark needs nothing from the cluster side except that the name keeps
+its case. A traffic-manager or traffic-agent of this version does that.
+I have not checked an older one. If an older one changes the case, the
+timeout cache bounds the loop to 4 s.
 
 ## What I verified, and what I did not
 
@@ -183,6 +158,8 @@ Verified on kind-dev:
   CoreDNS, then Docker's DNS, then the workstation.
 - The root daemon still has the name as it arrived when it starts to
   handle a query. It lower-cases the name after that point.
+- The lookup code of the traffic-manager and the traffic-agent on this
+  branch does not change the case of the name.
 
 Not verified:
 
@@ -197,11 +174,11 @@ not.
 
 ## Tests
 
-The regression test is written and fails on this branch today:
-`TestDns/ClusterLookup/Test_UnknownNameWithIncludeSuffix`. It connects
-with an include suffix, looks up a fresh name under it, and requires "not
-found" within 2 s. It also checks in the root daemon's log that the
-lookup went to the traffic-manager.
+The regression test is written and fails on this branch without the
+change: `TestDns/ClusterLookup/Test_UnknownNameWithIncludeSuffix`. It
+connects with an include suffix, looks up a fresh name under it, and
+requires "not found" within 2 s. It also checks in the root daemon's log
+that the lookup went to the traffic-manager.
 
 To add:
 
@@ -210,29 +187,28 @@ To add:
   cluster, because it needs a DNS server on the way back that changes the
   case. A unit test for the cache entry of a timed-out lookup covers it,
   and says why.
-- Unit tests for `MarkCase` and `HasCaseMark`: names with few letters,
-  names with no letters, a name with more than 256 letters, and a name
-  whose pattern would be all lower case.
+- Unit tests for the mark: names with few letters, names with no letters,
+  a name with more than 256 letters, and a name whose pattern would be
+  all lower case.
 
 ## Decisions
 
-| # | Question | Recommendation |
-|---|----------|----------------|
-| D1 | Gate the mark by a new boolean `case_mark` in the request, or mark always? | The boolean. A remote cluster then never sends mixed-case names upstream unless the user turns the setting on |
-| D2 | Add the timeout cache? | Yes. It is the only protection when the mark is lost, and against an older cluster |
-| D3 | Keep `cluster_only`, or let the mark replace it? | Keep it. It does not depend on the DNS servers in between |
-| D4 | The answer to a recognized query: "not found" (NXDOMAIN)? | Yes. The cluster's DNS server then ends its query at once. A failure code would make it try again |
+| # | Question | Decision |
+|---|----------|----------|
+| D1 | Who adds the mark, and is a new field needed in the request? | The client adds the mark when `dns.recursionCheck` is set. No new field |
+| D2 | Add the timeout cache? | Yes |
+| D3 | Keep `cluster_only`, or let the mark replace it? | Keep it |
+| D4 | The answer to a recognized query: "not found" (NXDOMAIN)? | Yes |
 
 ## Work items
 
-1. `MarkCase` and `HasCaseMark` in `pkg/dnsproxy`, with unit tests.
-2. The field `case_mark` in both requests, generated code, proto review.
-3. The resolver marks candidates outside the cluster domain. The
-   traffic-manager and the traffic-agent pass the session ID and the
-   field.
-4. The root daemon recognizes the mark, and sets the field.
-5. The root daemon caches a lookup that timed out.
-6. The regression test through a traffic-agent.
-7. Docs: remove the include-suffix limit from `config.md`. Changelog: no
+1. The mark and its check in the root daemon's DNS package, with unit
+   tests.
+2. The root daemon marks the names that are not cluster names, and puts
+   the asked name back in the answer.
+3. The root daemon recognizes the mark on an arriving query.
+4. The root daemon caches a lookup that timed out.
+5. The regression test through a traffic-agent.
+6. Docs: remove the include-suffix limit from `config.md`. Changelog: no
    new entry, because the loop was never released.
-8. Remove this plan in the last commit.
+7. Remove this plan in the last commit.
