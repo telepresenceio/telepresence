@@ -185,6 +185,9 @@ Verified on 2027-01-02 with the branch client at `7edc3265b`:
 |---|---|
 | Linux, kind: TXT query for an unknown name under the include suffix, sent straight to the root daemon | the cluster's TXT query came back and was recognized, 10 and 42 ms |
 | macOS, kind on the Mac: the same | it came back and was recognized, 27 and 29 ms |
+| Linux, kind: a program's A and AAAA queries wait at the resolver stub, then the cluster's DNS server is asked for the TXT record of the marked name | the TXT query reached the root daemon and was recognized, twice |
+| macOS, kind on the Mac: a program waits in getaddrinfo, then the cluster's DNS server is asked for the TXT or the SRV record of the marked name | both reached the root daemon and were recognized |
+| Linux, kind: SRV, NS, CNAME and MX queries for an unknown name under the include suffix, sent straight to the root daemon | each came back and was recognized, 9 to 14 ms |
 | macOS: a recognized return for one type while the other type is held back | the lookup still waited 4.0 s, which is what part 1 removes |
 | Cluster-side hosts file lookup | ignores letter case, so a marked name finds a `hostAliases` entry |
 
@@ -236,7 +239,7 @@ to hit the timing on purpose:
 
 | Nr | Question | My recommendation |
 |---|---|---|
-| D1 | Which record type does the probe use? | TXT, and A when the lookup itself is TXT |
+| D1 | Which record type does the probe use? | Open: TXT as written above, or SRV. Both are verified. No program asks SRV for a plain host name, and an SRV answer for a real name is empty where a TXT answer can be large. I lean to SRV, and A when the lookup itself is SRV. |
 | D2 | Grace period, counted from the start of the lookup | 250 ms. The alternative is to end at once and accept the limit in the first row above. |
 | D3 | When is the probe sent? | Decided by Thomas: held back 300 ms, and not sent when the lookup has ended by then |
 | D4 | Does this go into #4452 or into a pull request of its own? | Into #4452. It removes the wait that #4452 documents as a limit. |
