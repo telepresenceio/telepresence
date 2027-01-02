@@ -156,10 +156,7 @@ The `recursionCheck` prevents DNS loops when the cluster runs on the workstation
 
 The DNS server of such a cluster forwards a name that it cannot resolve to the workstation, and the Telepresence DNS server sends it to the cluster again. Without the `recursionCheck`, the lookup of a name that does not exist goes in circles until it times out. With it, the answer is "not found" at once.
 
-The setting has two limits:
-
-- A name that matches `includeSuffixes` can still loop on a local cluster.
-- A short name that only the search domain of the cluster's nodes can answer does not resolve.
+The setting has one limit: a short name that only the search domain of the cluster's nodes can answer does not resolve.
 
 The default is `false`. The Helm chart sets it to `true` for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled and `client.dns.recursionCheck` is not set in the chart's values. A client cannot turn off a value that the chart turned on. Set `client.dns.recursionCheck=false` in the chart instead.
 
