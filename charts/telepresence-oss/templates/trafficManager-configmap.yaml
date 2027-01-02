@@ -14,6 +14,13 @@ data:
 {{- $_ := set $client "nodeAgent" $na }}
 {{- end }}
 {{- end }}
+{{- if include "telepresence.routeControllerEnabled" $ }}
+{{- $dns := default dict (get $client "dns") }}
+{{- if not (hasKey $dns "recursionCheck") }}
+{{- $_ := set $dns "recursionCheck" true }}
+{{- $_ := set $client "dns" $dns }}
+{{- end }}
+{{- end }}
 {{- if $client }}
   client.yaml: |
     {{- toYaml $client | nindent 4 }}

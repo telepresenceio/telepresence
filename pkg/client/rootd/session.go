@@ -570,12 +570,12 @@ type clusterLookupResult struct {
 }
 
 // clusterLookup sends a Lookup or LookupDNS request to the traffic-manager and returns the result.
-func (s *session) clusterLookup(ctx context.Context, q *dns2.Question) (dnsproxy.RRs, int, error) {
+func (s *session) clusterLookup(ctx context.Context, q *dns2.Question, clusterOnly bool) (dnsproxy.RRs, int, error) {
 	clog.Debugf(ctx, "Lookup %s %q", dns2.TypeToString[q.Qtype], q.Name)
 	s.dnsLookups++
 
 	if s.lookupSequencer == nil || !(q.Qtype == dns2.TypeA || q.Qtype == dns2.TypeAAAA) {
-		return s.complexClusterLookup(ctx, q)
+		return s.complexClusterLookup(ctx, q, clusterOnly)
 	}
 
 	// The lookupSequencer ensures that successive calls for the same name, whether they are A or AAAA, are not
@@ -584,7 +584,7 @@ func (s *session) clusterLookup(ctx context.Context, q *dns2.Question) (dnsproxy
 		if loaded && time.Since(oldValue.created) < lookupSequencerTTL {
 			return oldValue, xsync.CancelOp
 		}
-		rrs, rCode, err := s.simpleLookup(ctx, q)
+		rrs, rCode, err := s.simpleLookup(ctx, q, clusterOnly)
 		return clusterLookupResult{
 			created: time.Now(),
 			rrs:     rrs,
@@ -595,11 +595,11 @@ func (s *session) clusterLookup(ctx context.Context, q *dns2.Question) (dnsproxy
 	return result.rrs, result.rCode, result.err
 }
 
-func (s *session) simpleLookup(ctx context.Context, question *dns2.Question) (dnsproxy.RRs, int, error) {
+func (s *session) simpleLookup(ctx context.Context, question *dns2.Question, clusterOnly bool) (dnsproxy.RRs, int, error) {
 	var lookupClient interface {
 		Lookup(context.Context, *manager.LookupRequest, ...grpc.CallOption) (*manager.LookupResponse, error)
 	}
-	request := &manager.LookupRequest{Session: s.session, Name: question.Name}
+	request := &manager.LookupRequest{Session: s.session, Name: question.Name, ClusterOnly: clusterOnly}
 	if ags := s.agentClients; ags != nil {
 		lookupClient = ags.GetRandomAgent(ctx)
 	}
@@ -611,12 +611,16 @@ func (s *session) simpleLookup(ctx context.Context, question *dns2.Question) (dn
 	}
 	resp, err := lookupClient.Lookup(ctx, request)
 	if status.Code(err) == codes.Unimplemented {
-		return s.complexClusterLookup(ctx, question)
+		return s.complexClusterLookup(ctx, question, clusterOnly)
 	}
 	if err != nil {
-		s.dnsFailures++
 		rCode := rcodeFromError(err)
-		clog.Errorf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		if isCanceled(err) {
+			clog.Debugf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		} else {
+			s.dnsFailures++
+			clog.Errorf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		}
 		return nil, rCode, err
 	}
 	if len(resp.Ips) == 0 {
@@ -638,6 +642,10 @@ func (s *session) simpleLookup(ctx context.Context, question *dns2.Question) (dn
 	rrs := ensureBothFamilies(question.Name, ips4, ips6)
 	rCode := dns2.RcodeSuccess
 	return rrs, rCode, err
+}
+
+func isCanceled(err error) bool {
+	return errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled
 }
 
 // rrHeader creates a common DNS RR header for INET class.
@@ -686,16 +694,21 @@ func ensureBothFamilies(name string, ips4, ips6 dnsproxy.RRs) dnsproxy.RRs {
 }
 
 // clusterLookup sends a LookupDNS request to the traffic-manager and returns the result.
-func (s *session) complexClusterLookup(ctx context.Context, q *dns2.Question) (dnsproxy.RRs, int, error) {
+func (s *session) complexClusterLookup(ctx context.Context, q *dns2.Question, clusterOnly bool) (dnsproxy.RRs, int, error) {
 	dnsResponse, err := s.managerClient().LookupDNS(ctx, &manager.DNSRequest{
-		Session: s.session,
-		Name:    q.Name,
-		Type:    uint32(q.Qtype),
+		Session:     s.session,
+		Name:        q.Name,
+		Type:        uint32(q.Qtype),
+		ClusterOnly: clusterOnly,
 	})
 	if err != nil {
-		s.dnsFailures++
 		rCode := rcodeFromError(err)
-		clog.Errorf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		if isCanceled(err) {
+			clog.Debugf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		} else {
+			s.dnsFailures++
+			clog.Errorf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		}
 		return nil, rCode, err
 	}
 	answer, rCode, err := dnsproxy.FromRPC(dnsResponse)

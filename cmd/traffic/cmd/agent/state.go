@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/blang/semver/v4"
 	"github.com/puzpuzpuz/xsync/v4"
@@ -15,6 +16,7 @@ import (
 	"github.com/telepresenceio/telepresence/v2/cmd/traffic/cmd/agent/sftpserver"
 	"github.com/telepresenceio/telepresence/v2/cmd/traffic/cmd/agent/tls"
 	"github.com/telepresenceio/telepresence/v2/pkg/agentconfig"
+	"github.com/telepresenceio/telepresence/v2/pkg/dnsproxy"
 	"github.com/telepresenceio/telepresence/v2/pkg/log"
 	"github.com/telepresenceio/telepresence/v2/pkg/restapi"
 	"github.com/telepresenceio/telepresence/v2/pkg/tunnel"
@@ -112,6 +114,9 @@ type state struct {
 	manager     rpc.ManagerClient
 	mgrVer      semver.Version
 
+	// resolver is replaced for each connection to the traffic-manager.
+	resolver atomic.Pointer[dnsproxy.Resolver]
+
 	// grpcServer is the agent's gRPC server, recorded by SetGRPCServer once it is
 	// created. RefreshQuicAgentListener serves it a second time, over the QUIC
 	// listener, once a manager session confirms QUIC is enabled.
@@ -157,7 +162,7 @@ func NewState(ctx context.Context, config Config) (State, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &state{
+	s := &state{
 		Config:           config,
 		tlsManager:       tlsManager,
 		containerStates:  make(map[string]ContainerState),
@@ -165,7 +170,9 @@ func NewState(ctx context.Context, config Config) (State, error) {
 		awaitingForwards: xsync.NewMap[tunnel.SessionID, *xsync.Map[tunnel.ConnID, *awaitingForward]](),
 		quicAgent:        &quicAgentState{},
 		fileShareAuth:    &fileShareAuth{},
-	}, nil
+	}
+	s.resolver.Store(dnsproxy.NewResolver(""))
+	return s, nil
 }
 
 func (s *state) AddInterceptState(is InterceptState) {
@@ -242,6 +249,9 @@ func (s *state) InterceptInfo(ctx context.Context, callerID, path string, contai
 }
 
 func (s *state) SetManager(sessionInfo *rpc.SessionInfo, manager rpc.ManagerClient, version semver.Version) {
+	// The cluster domain is cleared so that later calls don't send it back.
+	s.resolver.Store(dnsproxy.NewResolver(sessionInfo.GetClusterDomain()))
+	sessionInfo.ClusterDomain = nil
 	s.manager = manager
 	s.sessionInfo = sessionInfo
 	s.mgrVer = version

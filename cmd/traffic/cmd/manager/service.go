@@ -77,6 +77,7 @@ type service struct {
 	id                 string
 	state              *state.State
 	clusterInfo        cluster.Info
+	resolver           *dnsproxy.Resolver
 	configWatcher      config.Watcher
 	authorizer         *auth.Authorizer
 	authMode           auth.Mode
@@ -198,6 +199,7 @@ func NewService(ctx context.Context, g log.Group, configWatcher config.Watcher) 
 	ns := env.ManagerNamespace
 	ret.authMode = env.AuthenticationMode
 	ret.authGrant = env.AuthorizationRequiredGrant
+	ret.resolver = dnsproxy.NewResolver(ret.clusterInfo.ClusterDomain())
 	ret.dotClusterDomain = "." + ret.clusterInfo.ClusterDomain()
 	ret.serviceNameNs = fmt.Sprintf("%s.%s.", agentconfig.ManagerAppName, ns)
 	ret.serviceNameFQN = fmt.Sprintf("%s.%s.svc%s", agentconfig.ManagerAppName, ns, ret.dotClusterDomain)
@@ -333,15 +335,12 @@ func (s *service) ArriveAsClient(ctx context.Context, client *rpc.ClientInfo) (*
 		return nil, err
 	}
 
-	installId := client.GetInstallId()
-
 	IncrementCounter(ctx, s.state.GetConnectCounter(), client.Name, client.InstallId)
 	SetGauge(ctx, s.state.GetConnectActiveStatus(), client.Name, client.InstallId, nil, 1)
 
 	return &rpc.SessionInfo{
 		SessionId:        string(s.state.AddClient(client, auth.PrincipalFrom(ctx), time.Now())),
 		ManagerInstallId: s.clusterInfo.ID(),
-		InstallId:        &installId,
 	}, nil
 }
 
@@ -484,9 +483,11 @@ func (s *service) ArriveAsAgent(ctx context.Context, agent *rpc.AgentInfo) (*rpc
 		return nil, err
 	}
 
+	clusterDomain := s.clusterInfo.ClusterDomain()
 	return &rpc.SessionInfo{
 		SessionId:        string(sessionID),
 		ManagerInstallId: s.clusterInfo.ID(),
+		ClusterDomain:    &clusterDomain,
 	}, nil
 }
 
@@ -2355,22 +2356,15 @@ func (s *service) Lookup(ctx context.Context, request *rpc.LookupRequest) (respo
 		// Strip trailing dot in query.
 		name = name[:nl-1]
 	}
-	clog.Debugf(ctx, `LookupNetIP("ip", %q)`, name)
-	ips, err = net.DefaultResolver.LookupNetIP(ctx, "ip", name)
+	clog.Debugf(ctx, "LookupAddrs %q", name)
+	ips, _, err = s.resolver.LookupAddrs(ctx, name, request.GetClusterOnly())
 	if err != nil {
-		_, err = dnsproxy.MakeDNSError(err)
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	response = &rpc.LookupResponse{}
 	if len(ips) > 0 {
 		response.Ips = make([][]byte, len(ips))
 		for i, ip := range ips {
-			if ip.Is4In6() {
-				ip = netip.AddrFrom4(ip.As4())
-				ips[i] = ip
-			}
 			response.Ips[i], _ = ip.MarshalBinary()
 		}
 	}
@@ -2420,8 +2414,7 @@ func (s *service) LookupDNS(ctx context.Context, request *rpc.DNSRequest) (respo
 		return nil, err
 	}
 	sessionID := managerutil.GetSessionID(ctx)
-	noSearchDomain := s.dotClusterDomain
-	rrs, rCode := s.lookupFromManager(ctx, sessionID, qType, request.Name, noSearchDomain)
+	rrs, rCode := s.lookupFromManager(ctx, sessionID, qType, request.Name, request.GetClusterOnly())
 	return dnsproxy.ToRPC(rrs, rCode)
 }
 
@@ -2451,7 +2444,12 @@ func (s *service) ResolveServicePort(ctx context.Context, request *rpc.ResolveSe
 	return &rpc.ResolveServicePortResponse{ClusterIp: ipb, Port: sp.Port}, nil
 }
 
-func (s *service) lookupFromManager(ctx context.Context, sessionID tunnel.SessionID, qType uint16, qName, noSearchDomain string) (dnsproxy.RRs, int) {
+func (s *service) lookupFromManager(ctx context.Context, sessionID tunnel.SessionID, qType uint16, qName string, clusterOnly bool) (dnsproxy.RRs, int) {
+	qtn := dns2.TypeToString[qType]
+	if !dnsproxy.SupportedType(qType) {
+		clog.Errorf(ctx, "traffic-manager: unsupported DNS query type %s %s", qName, qtn)
+		return nil, dns2.RcodeNotImplemented
+	}
 	name := qName
 	client := s.state.GetClient(sessionID)
 	tmNamespace := managerutil.GetEnv(ctx).ManagerNamespace
@@ -2469,15 +2467,21 @@ func (s *service) lookupFromManager(ctx context.Context, sessionID tunnel.Sessio
 		}
 	}
 	clog.Tracef(ctx, "traffic-manager: %s", name)
-	qtn := dns2.TypeToString[qType]
-	rrs, rCode, err := dnsproxy.Lookup(ctx, qType, name, noSearchDomain)
-	if err == nil && rCode == dns2.RcodeNameError {
+	rrs, rCode, err := s.resolver.Resolve(ctx, qType, name, clusterOnly)
+	if err == nil && len(rrs) == 0 && !dnsproxy.IsReverseName(name) {
 		// Could still be x.y.<client namespace>, but let's avoid x.<cluster domain>.<client namespace> and x.<client-namespace>.<client namespace>
 		if client != nil && nDots > 1 && client.Namespace != tmNamespace && !strings.HasSuffix(name, s.dotClusterDomain) && !hasDomainSuffix(name, client.Namespace) {
-			name += client.Namespace + "."
-			restoreName = true
-			clog.Debugf(ctx, "traffic-manager: %s", name)
-			rrs, rCode, err = dnsproxy.Lookup(ctx, qType, name, noSearchDomain)
+			nsName := name + client.Namespace + "."
+			clog.Debugf(ctx, "traffic-manager: %s", nsName)
+			nsRRs, nsCode, nsErr := s.resolver.Resolve(ctx, qType, nsName, clusterOnly)
+			switch {
+			case nsErr != nil:
+				rCode, err = nsCode, nsErr
+			case len(nsRRs) > 0:
+				rrs, rCode = nsRRs, nsCode
+				name = nsName
+				restoreName = true
+			}
 		}
 	}
 	if err != nil {
@@ -2489,8 +2493,11 @@ func (s *service) lookupFromManager(ctx context.Context, sessionID tunnel.Sessio
 	} else {
 		if restoreName {
 			clog.Tracef(ctx, "traffic-manager: restore %s to %s", name, qName)
+			// Other owners in a CNAME chain keep their names.
 			for _, rr := range rrs {
-				rr.Header().Name = qName
+				if h := rr.Header(); strings.EqualFold(h.Name, name) {
+					h.Name = qName
+				}
 			}
 		}
 		clog.Tracef(ctx, "traffic-manager: %s %s -> %s", qName, qtn, rrs)

@@ -379,7 +379,15 @@ message ReconnectClientRequest {
 message SessionInfo {
   string session_id = 1;
   string manager_install_id = 2;
-  optional string install_id = 3;
+
+  // The domain of the cluster, ending with a dot, e.g. "cluster.local.".
+  // It is a cluster domain only in the answer to ArriveAsAgent. A
+  // traffic-manager older than 2.37.0 sends another value in this field in
+  // the answer to ArriveAsClient, so the field must be ignored in every
+  // other SessionInfo.
+  optional string cluster_domain = 3;
+
+  reserved "install_id";
 }
 
 message AgentsRequest {
@@ -790,8 +798,11 @@ message LookupRequest {
   // Client session
   SessionInfo session = 1;
 
-  // The name to use for the LookupIP request.
+  // The name to look up.
   string name = 2;
+
+  // Ask only the candidate names that are inside the cluster domain.
+  bool cluster_only = 3;
 }
 
 message LookupResponse {
@@ -805,6 +816,9 @@ message DNSRequest {
   SessionInfo session = 1;
   string name = 2;
   uint32 type = 3;
+
+  // Ask only the candidate names that are inside the cluster domain.
+  bool cluster_only = 4;
 }
 
 message DNSResponse {

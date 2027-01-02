@@ -7,18 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/telepresenceio/clog"
 	"github.com/telepresenceio/telepresence/v2/pkg/client"
 	"github.com/telepresenceio/telepresence/v2/pkg/dnsproxy"
 	"github.com/telepresenceio/telepresence/v2/pkg/log"
 	"github.com/telepresenceio/telepresence/v2/pkg/vif"
-)
-
-const (
-	maxRecursionTestRetries = 10
-	recursionTestTimeout    = 500 * time.Millisecond
 )
 
 // Worker places a file under the /etc/resolver directory so that it is picked up by the

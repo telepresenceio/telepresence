@@ -120,6 +120,15 @@ type Template struct {
 	// processes of the other containers. Rendered for the Deployment kind
 	// only. The pod's termination grace period is 1 second.
 	ShellSidecar bool
+	// HostAliases are the pod's hostAliases. Rendered for the Deployment and
+	// ReplicaSet kinds.
+	HostAliases []HostAlias
+}
+
+// HostAlias is one hostAliases entry of a pod spec.
+type HostAlias struct {
+	IP        string
+	Hostnames []string
 }
 
 // SlowReadyImage is the image of the sidecar rendered by ReadyDelaySeconds;

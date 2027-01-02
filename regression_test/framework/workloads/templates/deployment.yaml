@@ -139,6 +139,16 @@ spec:
 {{- if .ShellSidecar }}
       shareProcessNamespace: true
 {{- end }}
+{{- if .HostAliases }}
+      hostAliases:
+{{- range .HostAliases }}
+        - ip: {{ printf "%q" .IP }}
+          hostnames:
+{{- range .Hostnames }}
+            - {{ printf "%q" . }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if or .InitDelaySeconds .DataVolume }}
       initContainers:
 {{- if .InitDelaySeconds }}

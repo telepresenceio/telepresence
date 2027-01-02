@@ -344,6 +344,20 @@ security.authentication.x509.enabled (default true) is not set to false.
 {{- end }}
 
 {{- /*
+telepresence.routeControllerEnabled yields the string "true" when the route
+controller is enabled, or "" otherwise. When routeController.enabled is not
+set, it is enabled for a local image registry.
+*/}}
+{{- define "telepresence.routeControllerEnabled" }}
+  {{- if .Values.routeController }}
+    {{- $localCluster := or (eq .Values.image.registry "local") (hasPrefix "localhost:" .Values.image.registry) }}
+    {{- if ternary $localCluster .Values.routeController.enabled (kindIs "invalid" .Values.routeController.enabled) }}
+      {{- true }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- /*
 telepresence.hookPodSpecHead renders the pod-spec fields shared by the
 pre-upgrade and pre-delete hook Jobs: the optional serviceAccountName, the
 pod securityContext (hooks.podSecurityContext), restartPolicy and the

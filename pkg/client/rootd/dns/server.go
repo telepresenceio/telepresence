@@ -25,12 +25,13 @@ import (
 	"github.com/telepresenceio/telepresence/v2/pkg/dnsproxy"
 	"github.com/telepresenceio/telepresence/v2/pkg/iputil"
 	"github.com/telepresenceio/telepresence/v2/pkg/log"
-	"github.com/telepresenceio/telepresence/v2/pkg/proc"
 	"github.com/telepresenceio/telepresence/v2/pkg/slice"
 	"github.com/telepresenceio/telepresence/v2/pkg/vif"
 )
 
-type Resolver func(context.Context, *dns.Question) (dnsproxy.RRs, int, error)
+// Resolver resolves a question in the cluster. With clusterOnly, the cluster's resolver must not
+// forward the name to its upstream server.
+type Resolver func(ctx context.Context, q *dns.Question, clusterOnly bool) (dnsproxy.RRs, int, error)
 
 const (
 	// defaultClusterDomain used unless traffic-manager reports otherwise.
@@ -53,14 +54,6 @@ type FallbackPool interface {
 	Close()
 }
 
-const (
-	_ = int32(iota)
-	recursionQueryNotYetReceived
-	recursionQueryReceived
-	recursionNotDetected
-	recursionDetected
-)
-
 var DefaultExcludeSuffixes = client.DefaultExcludeSuffixes //nolint:gochecknoglobals // constant
 
 type nsAndDomains struct {
@@ -76,7 +69,6 @@ type Server struct {
 	fallbackPool FallbackPool
 	requestCount int64
 	cache        *xsync.Map[cacheKey, *cacheEntry]
-	recursive    int32 // one of the recursionXXX constants declared above (unique type avoided because it just gets messy with the atomic calls)
 
 	// Suffixes to immediately drop from the query before processing. This list will always contain the tel2Search domain.
 	// The overriding resolver will also add the search path found in /etc/resolv.conf, because that search path is not
@@ -101,19 +93,20 @@ type Server struct {
 	// clusterDomain reported by the traffic-manager
 	clusterDomain string
 
-	// Function that resolves the request using the client's config and the cache.
-	clientLookup func(*dns.Question) (dnsproxy.RRs, int, error)
-
 	// Function that sends a lookup request to the traffic-manager
 	clusterLookup Resolver
+
+	// mark recognizes a lookup by this server that comes back to it.
+	mark caseMark
+
+	// marked holds the marked names that are being looked up in the cluster.
+	marked nameSet
 
 	// mappingsMap is contains the same mappings as DNS.Mappings but as a map (for performance).
 	mappingsMap map[string]string
 
 	// namespaceDomain is the current connected kubernetes namespace suffixed by a dot.
 	namespaceDomain string
-
-	error string
 
 	readyClose sync.Once
 
@@ -133,6 +126,12 @@ const cacheTTL = 60 * time.Second
 
 // negativeCacheTTL is the time to live for a "no such name" answer in the local DNS cache.
 const negativeCacheTTL = 5 * time.Second
+
+// returnGracePeriod is the age at which a lookup whose name has come back is ended with "not found".
+const returnGracePeriod = 250 * time.Millisecond
+
+// probeDelay is how long a marked lookup waits before it sends a probe.
+const probeDelay = 300 * time.Millisecond
 
 func (dv *cacheEntry) expired() bool {
 	ttl := cacheTTL
@@ -177,6 +176,7 @@ func NewServer(config *client.DNS, namespace string, clusterLookup Resolver) *Se
 		clusterDomain:   defaultClusterDomain,
 		namespaceDomain: namespace + ".",
 		clusterLookup:   clusterLookup,
+		mark:            newCaseMark(),
 		ready:           make(chan struct{}),
 	}
 }
@@ -219,11 +219,30 @@ var (
 	localhostIPv6 = net.IP{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1} //nolint:gochecknoglobals // constant
 )
 
-func (s *Server) shouldDoClusterLookup(query string) bool {
+// nameKind tells whether, and why, a name is sent to the cluster.
+type nameKind int
+
+const (
+	localName   nameKind = iota // never sent to the cluster
+	clusterName                 // belongs to the cluster
+	outsideName                 // sent to the cluster, and may be resolved by the cluster's upstream DNS
+)
+
+// includedKind is the kind of a name that a cluster rule includes. An include-suffix wins.
+func (s *Server) includedKind(name string) nameKind {
+	for _, sfx := range s.IncludeSuffixes {
+		if strings.HasSuffix(name, sfx) {
+			return outsideName
+		}
+	}
+	return clusterName
+}
+
+func (s *Server) classifyName(query string) nameKind {
 	for _, pf := range excludePrefixes {
 		if strings.HasPrefix(query, pf) {
 			clog.Debugf(s.ctx, `Cluster DNS excluded by exclude-prefix %q for name %q`, pf, query)
-			return false
+			return localName
 		}
 	}
 	name := query[:len(query)-1] // skip last dot
@@ -231,13 +250,13 @@ func (s *Server) shouldDoClusterLookup(query string) bool {
 	if s.isExcluded(name) {
 		// Reject any host explicitly added to the exclude list.
 		clog.Debugf(s.ctx, "Cluster DNS explicitly excluded for name %q", name)
-		return false
+		return localName
 	}
 
 	if !strings.ContainsRune(name, '.') {
 		// Single label names are always included.
 		clog.Debugf(s.ctx, "Cluster DNS included for single label name %q", name)
-		return true
+		return s.includedKind(name)
 	}
 
 	// Skip configured exclude-suffixes unless also matched by an include-suffix
@@ -260,8 +279,10 @@ func (s *Server) shouldDoClusterLookup(query string) bool {
 		return false, false
 	}
 
-	if include, exclude := suffixExcluded(name); include || exclude {
-		return include
+	if include, exclude := suffixExcluded(name); include {
+		return outsideName
+	} else if exclude {
+		return localName
 	}
 
 	// Always include configured search paths
@@ -269,11 +290,13 @@ func (s *Server) shouldDoClusterLookup(query string) bool {
 	for _, sfx := range s.search {
 		li := ln - len(sfx) - 1
 		if li > 0 && name[li] == '.' && strings.HasSuffix(name, sfx) {
-			if include, exclude := suffixExcluded(name[:li]); include || exclude {
-				return include
+			if include, exclude := suffixExcluded(name[:li]); include {
+				return outsideName
+			} else if exclude {
+				return localName
 			}
 			clog.Debugf(s.ctx, "Cluster DNS included by search %q of name %q", sfx, name)
-			return true
+			return s.includedKind(name)
 		}
 	}
 
@@ -281,37 +304,40 @@ func (s *Server) shouldDoClusterLookup(query string) bool {
 	for sfx := range s.routes {
 		li := ln - len(sfx) - 1
 		if li > 0 && name[li] == '.' && strings.HasSuffix(name, sfx) {
-			if include, exclude := suffixExcluded(name[:li]); include || exclude {
-				return include
+			if include, exclude := suffixExcluded(name[:li]); include {
+				return outsideName
+			} else if exclude {
+				return localName
 			}
 			clog.Debugf(s.ctx, "Cluster DNS included by namespace %q of name %q", sfx, name)
-			return true
+			return s.includedKind(name)
 		}
 	}
 
 	// Always include queries for the cluster domain.
 	if strings.HasSuffix(query, "."+s.clusterDomain) {
 		clog.Debugf(s.ctx, "Cluster DNS included by cluster domain %q of name %q", s.clusterDomain, name)
-		return true
+		return s.includedKind(name)
 	}
 
 	// Always include configured includeSuffixes
 	for _, sfx := range s.IncludeSuffixes {
 		if strings.HasSuffix(name, sfx) {
 			if sfx[0] == '.' {
-				if include, exclude := suffixExcluded(strings.TrimSuffix(name, sfx)); include || exclude {
-					return include
+				if include, exclude := suffixExcluded(strings.TrimSuffix(name, sfx)); include {
+					return outsideName
+				} else if exclude {
+					return localName
 				}
 			}
 			clog.Debugf(s.ctx,
 				"Cluster DNS included by include-suffix %q for name %q", sfx, name)
-			return true
+			return outsideName
 		}
 	}
 
-	// Pass any queries for the cluster domain.
 	clog.Debugf(s.ctx, "Cluster DNS excluded for name %q. No inclusion rule was matched", name)
-	return false
+	return localName
 }
 
 func (s *Server) isExcluded(name string) bool {
@@ -365,7 +391,8 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 		}
 	}
 
-	if !s.shouldDoClusterLookup(query) {
+	kind := s.classifyName(query)
+	if kind == localName {
 		return nil, dns.RcodeNameError, nil
 	}
 
@@ -373,16 +400,40 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 	c, cancel := context.WithTimeout(c, s.LookupTimeout)
 	defer cancel()
 
-	result, rCode, err = s.clusterLookup(c, q)
+	// The cluster may forward an outside name back to this server.
+	sent := q
+	var returned <-chan struct{}
+	if s.RecursionCheck && kind == outsideName && !strings.HasSuffix(query, ".arpa.") {
+		if marked, ok := s.mark.apply(query); ok {
+			sent = &dns.Question{Name: marked, Qtype: q.Qtype, Qclass: q.Qclass}
+			start := time.Now()
+			returned = s.marked.add(marked)
+			defer s.marked.remove(marked)
+			var endLookup context.CancelFunc
+			c, endLookup = context.WithCancel(c)
+			defer endLookup()
+			go s.watchReturn(c, endLookup, sent, returned, start)
+		}
+	}
+
+	result, rCode, err = s.clusterLookup(c, sent, kind == clusterName && s.RecursionCheck)
 	if err != nil {
+		canceled := errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled
 		switch {
-		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled), status.Code(err) == codes.DeadlineExceeded, status.Code(err) == codes.Canceled:
+		case canceled && isClosed(returned):
+			return nil, dns.RcodeNameError, nil
+		case errors.Is(err, context.DeadlineExceeded), status.Code(err) == codes.DeadlineExceeded:
+			// A lookup shared with another query can time out before c expires.
+			return nil, dns.RcodeNameError, context.DeadlineExceeded
+		case canceled:
 			rCode = dns.RcodeNameError
-			err = nil
 		default:
 			clog.Errorf(s.ctx, "Error resolving %q in cluster: %T %v", query, err, err)
 		}
 		return nil, rCode, client.CheckTimeout(c, err)
+	}
+	if sent != q {
+		result = renamed(result, query)
 	}
 
 	// Keep the TTLs of requests resolved in the cluster low. We
@@ -394,6 +445,52 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 		}
 	}
 	return result, rCode, nil
+}
+
+// watchReturn ends the marked lookup of q when its name has come back, and probes for that
+// return when the lookup is slow. It returns when ctx is done.
+func (s *Server) watchReturn(ctx context.Context, endLookup context.CancelFunc, q *dns.Question, returned <-chan struct{}, start time.Time) {
+	probe := time.NewTimer(probeDelay)
+	defer probe.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-probe.C:
+			if ctx.Err() == nil && s.marked.claimProbe(q.Name) {
+				// A record type that no program is likely to be waiting for. Only the return of the
+				// probe matters, not its result.
+				qType := dns.TypeSRV
+				if q.Qtype == dns.TypeSRV {
+					qType = dns.TypeTXT
+				}
+				go func() {
+					_, _, _ = s.clusterLookup(ctx, &dns.Question{Name: q.Name, Qtype: qType, Qclass: q.Qclass}, false)
+				}()
+			}
+		case <-returned:
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Until(start.Add(returnGracePeriod))):
+				endLookup()
+			}
+			return
+		}
+	}
+}
+
+// renamed returns copies of rrs where an owner name that only differs from name in letter case is
+// replaced by name. The records of a lookup are shared between its callers.
+func renamed(rrs dnsproxy.RRs, name string) dnsproxy.RRs {
+	cp := make(dnsproxy.RRs, len(rrs))
+	for i, rr := range rrs {
+		rr = dns.Copy(rr)
+		if h := rr.Header(); strings.EqualFold(h.Name, name) {
+			h.Name = name
+		}
+		cp[i] = rr
+	}
+	return cp
 }
 
 func (s *Server) GetConfig() *client.DNS {
@@ -557,7 +654,7 @@ func (s *Server) processSearchPaths(g log.Group, processor func(context.Context,
 				if first {
 					first = false
 					time.AfterFunc(2*time.Second, func() {
-						s.performRecursionCheck(c)
+						s.readyClose.Do(func() { close(s.ready) })
 					})
 				}
 			}
@@ -611,74 +708,6 @@ type cacheKey struct {
 
 func (c *cacheKey) String() string {
 	return fmt.Sprintf("%s %s", dns.TypeToString[c.qType], c.name)
-}
-
-const (
-	// recursionCheck is a special host name in a well known namespace that isn't expected to exist. It
-	// is used once for determining if the cluster's DNS resolver will call the Telepresence DNS resolver
-	// recursively. This is common when the cluster is running on the local host (k3s in docker for instance).
-	//
-	// The check is performed using the following steps.
-	// 1. A lookup is made for "tel-recursion-check
-	// 2. When our DNS-resolver receives this lookup, it modifies the name to "tel2-recursion-check.kube-system."
-	//    and sends that on to the cluster.
-	// 3. If our DNS-resolver now encounters a query for the "tel2-recursion-check.kube-system.", then we know
-	//    that a recursion took place.
-	// 4. If no request for "tel2-recursion-check.kube-system." is received, then it's assumed that the resolver
-	//    is not recursive.
-	recursionCheck = "tel2-recursion-check."
-)
-
-func (s *Server) resolveWithRecursionCheck(q *dns.Question) (dnsproxy.RRs, int, error) {
-	if strings.HasPrefix(q.Name, recursionCheck) {
-		if atomic.CompareAndSwapInt32(&s.recursive, recursionQueryReceived, recursionDetected) {
-			clog.Debug(s.ctx, "DNS resolver is recursive")
-			return nil, dns.RcodeNameError, nil
-		}
-
-		if atomic.CompareAndSwapInt32(&s.recursive, recursionQueryNotYetReceived, recursionQueryReceived) {
-			tc, cancel := context.WithTimeout(s.ctx, recursionTestTimeout)
-			go func() {
-				defer cancel()
-				_, _, _ = s.resolveInCluster(s.ctx, q) // We really don't care about the reply here.
-			}()
-			<-tc.Done()
-
-			// When we've gotten the reply from the cluster, we know if recursion did occur.
-			if atomic.CompareAndSwapInt32(&s.recursive, recursionQueryReceived, recursionNotDetected) {
-				clog.Debug(s.ctx, "DNS resolver is not recursive")
-			}
-		}
-		return localHostReply(q), dns.RcodeSuccess, nil
-	}
-	if atomic.LoadInt32(&s.recursive) == recursionDetected {
-		recursive := false
-		s.cache.Range(func(key cacheKey, ce *cacheEntry) bool {
-			if key.qType == q.Qtype && strings.HasPrefix(q.Name, key.name) {
-				select {
-				case <-ce.wait:
-				// the cache entry is resolved.
-				case <-time.After(500 * time.Millisecond):
-					// the cache entry is still in progress after some delay, i.e. it's currently
-					// querying the cluster. It's very likely that this is a recursive call.
-					recursive = true
-					return false
-				}
-			}
-			return true
-		})
-		if recursive {
-			clog.Debugf(s.ctx, "returning error for query %q: assumed to be recursive", q.Name)
-			// Do we know that the name is correct?
-			rCode := dns.RcodeNameError
-			if s.isNameCachedWithSuccess(q) {
-				// Return empty but successful
-				rCode = dns.RcodeSuccess
-			}
-			return nil, rCode, nil
-		}
-	}
-	return s.resolveThruCache(q)
 }
 
 func (s *Server) isNameCachedWithSuccess(q *dns.Question) bool {
@@ -747,6 +776,7 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 	}()
 
 	answer, rCode, err = s.resolveInCluster(s.ctx, q)
+	timedOut := errors.Is(err, context.DeadlineExceeded)
 	if err != nil {
 		clog.Debugf(s.ctx, "cache lookup failed for %s %s: %v", dns.TypeToString[q.Qtype], q.Name, err)
 		if errors.Is(err, context.DeadlineExceeded) || status.Code(err) == codes.Canceled {
@@ -755,7 +785,10 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 	}
 
 	defer func() {
-		if err != nil || rCode != dns.RcodeSuccess && rCode != dns.RcodeNameError {
+		switch {
+		case timedOut && rCode == dns.RcodeNameError:
+			s.cacheTimeout(key, dv)
+		case err != nil || rCode != dns.RcodeSuccess && rCode != dns.RcodeNameError:
 			// We don't cache other types of errors because they might be caused by recoverable network glitches.
 			s.cache.Delete(key)
 		}
@@ -805,6 +838,20 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 	return answer, rCode, err
 }
 
+// cacheTimeout replaces the entry of a timed out lookup with a "no such name" answer that lives
+// from now, so that repeats of the name don't start new lookups. A cluster that forwards the name
+// back to this server without its letter case would otherwise loop.
+func (s *Server) cacheTimeout(key cacheKey, dv *cacheEntry) {
+	ce := &cacheEntry{wait: make(chan struct{}), created: time.Now(), rCode: dns.RcodeNameError}
+	close(ce.wait)
+	s.cache.Compute(key, func(old *cacheEntry, loaded bool) (*cacheEntry, xsync.ComputeOp) {
+		if loaded && old == dv {
+			return ce, xsync.UpdateOp
+		}
+		return old, xsync.CancelOp
+	})
+}
+
 // dfs is a func that implements the fmt.Stringer interface. Used in log statements to ensure
 // that the function isn't evaluated until the log output is formatted (which will happen only
 // if the given loglevel is enabled).
@@ -812,43 +859,6 @@ type dfs func() string
 
 func (d dfs) String() string {
 	return d()
-}
-
-func (s *Server) performRecursionCheck(c context.Context) {
-	if proc.RunningInContainer() || !client.GetConfig(c).DNS().RecursionCheck {
-		s.readyClose.Do(func() { close(s.ready) })
-		return
-	}
-	defer func() {
-		clog.Debug(c, "Recursion check finished")
-		s.readyClose.Do(func() { close(s.ready) })
-	}()
-	rc := recursionCheck + client.Tel2SubDomain
-	clog.Debugf(c, "Performing initial recursion check with %s", rc)
-	i := 0
-	atomic.StoreInt32(&s.recursive, recursionQueryNotYetReceived)
-	for ; c.Err() == nil && i < maxRecursionTestRetries && atomic.LoadInt32(&s.recursive) == recursionQueryNotYetReceived; i++ {
-		go func() {
-			_, _ = net.DefaultResolver.LookupIP(c, "ip4", rc)
-		}()
-		time.Sleep(500 * time.Millisecond)
-	}
-	if i == maxRecursionTestRetries {
-		msg := "DNS doesn't seem to work properly"
-		clog.Error(c, msg)
-		s.Lock()
-		s.error = msg
-		s.Unlock()
-		return
-	}
-	// Await result
-	for c.Err() == nil {
-		rc := atomic.LoadInt32(&s.recursive)
-		if rc == recursionDetected || rc == recursionNotDetected {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }
 
 func localHostReply(q *dns.Question) dnsproxy.RRs {
@@ -933,6 +943,13 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		return
 	}
 
+	// A marked name that is being looked up is that lookup, forwarded back by the cluster. "Not found" ends it.
+	if s.RecursionCheck && s.marked.returned(q.Name) {
+		msg.SetRcode(r, dns.RcodeNameError)
+		txt = func() string { return "own lookup returned" }
+		return
+	}
+
 	if !dnsproxy.SupportedType(q.Qtype) {
 		msg.SetRcode(r, dns.RcodeNotImplemented)
 		return
@@ -999,7 +1016,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		// end up in the cache.
 		answer, rCode, err = s.resolveMapping(q)
 		if err == errNoMapping {
-			answer, rCode, err = s.clientLookup(q)
+			answer, rCode, err = s.resolveThruCache(q)
 		}
 	case dns.TypePTR:
 		// Respond with cluster domain if the queried IP is the IP of this DNS server.
@@ -1015,7 +1032,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		}
 		fallthrough
 	default:
-		answer, rCode, err = s.clientLookup(q)
+		answer, rCode, err = s.resolveThruCache(q)
 	}
 
 	if err == nil && rCode == dns.RcodeSuccess {
@@ -1027,7 +1044,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		return
 	}
 
-	// The recursion check query, or queries that end with the cluster domain name, are not dispatched to the
+	// Queries for names in the cluster domain or the tel2-search domain are not dispatched to the
 	// fallback DNS-server.
 	s.RLock()
 	cd := s.clusterDomain
@@ -1121,7 +1138,7 @@ func (s *Server) resolveMapping(q *dns.Question) (dnsproxy.RRs, int, error) {
 
 	// A query for an A or AAAA must resolve the CNAME and then return both the result and the
 	// CNAME that resolved to it.
-	answer, rCode, err := s.clientLookup(&dns.Question{
+	answer, rCode, err := s.resolveThruCache(&dns.Question{
 		Name:   mappingAlias,
 		Qtype:  q.Qtype,
 		Qclass: q.Qclass,
@@ -1136,12 +1153,6 @@ func (s *Server) resolveMapping(q *dns.Question) (dnsproxy.RRs, int, error) {
 func (s *Server) Run(c context.Context, initDone chan<- struct{}, listeners []net.PacketConn, fallbackPool FallbackPool) error {
 	s.ctx = c
 	s.fallbackPool = fallbackPool
-	if client.GetConfig(c).DNS().RecursionCheck {
-		s.clientLookup = s.resolveWithRecursionCheck
-	} else {
-		s.clientLookup = s.resolveThruCache
-	}
-
 	g := log.NewGroup(c)
 	for _, listener := range listeners {
 		srv := &dns.Server{PacketConn: listener, Handler: s, ReadTimeout: time.Second}

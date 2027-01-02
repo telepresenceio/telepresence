@@ -279,6 +279,11 @@ properties:
             type: array
             items:
               type: string
+          recursionCheck:
+            description: >-
+              Prevents DNS loops when the cluster runs on the workstation. When not set, it is true if the
+              route-controller is enabled
+            type: boolean
       intercept:
         type: object
         properties:

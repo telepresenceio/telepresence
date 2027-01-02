@@ -478,6 +478,12 @@ client:
     # Tell client's DNS resolver to never send names with these suffixes to the cluster side resolver
     excludeSuffixes: [".com", ".io", ".net", ".org", ".ru"]
 
+    # recursionCheck prevents DNS loops when the cluster runs on the workstation.
+    #   not set (default) - true when the route-controller is enabled
+    #   true              - always on
+    #   false             - always off
+    # recursionCheck: true
+
 # Controls which workload kinds are recognized by Telepresence
 workloads:
   deployments:

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blang/semver/v4"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -17,6 +18,7 @@ import (
 	"github.com/telepresenceio/clog/testutil"
 	rpc "github.com/telepresenceio/telepresence/rpc/v2/manager"
 	"github.com/telepresenceio/telepresence/v2/cmd/traffic/cmd/manager/quictunnel"
+	"github.com/telepresenceio/telepresence/v2/pkg/dnsproxy"
 	"github.com/telepresenceio/telepresence/v2/pkg/dos"
 	"github.com/telepresenceio/telepresence/v2/pkg/dos/aferofs"
 	"github.com/telepresenceio/telepresence/v2/pkg/quicfwd"
@@ -103,6 +105,18 @@ func TestRecoverAgentSessionID(t *testing.T) {
 
 		require.Equal(t, "manager-session", session.SessionId)
 	})
+}
+
+// A unit test because a cluster test cannot see what the agent sends back in a session.
+func TestSetManagerKeepsClusterDomain(t *testing.T) {
+	st := newFileShareAuthTestState(t, testutil.NewContext(t, false))
+	domain := "cluster.local."
+	session := &rpc.SessionInfo{SessionId: "session-a", ClusterDomain: &domain}
+
+	st.SetManager(session, nil, semver.Version{})
+
+	require.Nil(t, st.SessionInfo().ClusterDomain)
+	require.Equal(t, dnsproxy.NewResolver(domain), st.resolver.Load())
 }
 
 type blockingStream[T any] struct {

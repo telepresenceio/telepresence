@@ -112,7 +112,7 @@ The fields for `client.dns` are: `localAddresses`, `excludeSuffixes`, `includeSu
 | `excludes`         | Names to be excluded by the DNS resolver                                                                                                                            | `[]`                                        |                                                    |
 | `mappings`         | Names to be resolved to other names (CNAME records) or to explicit IP addresses                                                                                     | `[]`                                        |                                                    |
 | `lookupTimeout`    | Maximum time to wait for a cluster side host lookup.                                                                                                                | [duration][go-duration] [string][yaml-str]  | 4 seconds                                          |
-| `recursionCheck`   | Enable DNS lookup recursion detection and avoidance.                                                                                                                | boolean                                     | false                                              |
+| `recursionCheck`   | Prevents DNS loops on local clusters. Can be globally configured in the Helm chart.                                                                                 | boolean                                     | false                                              |
 | `useComplexLookup` | Disable use of simplified but efficient A and AAAA lookups.                                                                                                         | [boolean][yaml-bool]                        | `false`                                            |
 
 Here is an example values.yaml:
@@ -152,16 +152,13 @@ dns:
 
 #### recursionCheck
 
-The `recursionCheck` is useful in situations when the cluster runs locally on the client and might have access to the client's DNS server. This is often the case when using clusters like Minikube or Kind, or have a Docker Desktop with Kubernetes enabled. The scenario is as follows:
+The `recursionCheck` prevents DNS loops when the cluster runs on the workstation, as with Kind, minikube, k3d or Docker Desktop.
 
-1. A request to resolve a name arrives to the Telepresence DNS server.
-2. Telepresence sends this request to the cluster's DNS server.
-3. The cluster's DNS server is unable to resolve a name, and in an attempt to resolve it globally, it sends it to its host.
-4. The host sends the request to the Telepresence DNS server.
-5. Telepresence, already in progress of resolving this name, will wait for the previous attempt to succeed.
-6. The original DNS request times out.
+The DNS server of such a cluster forwards a name that it cannot resolve to the workstation, and the Telepresence DNS server sends it to the cluster again. Without the `recursionCheck`, the lookup of a name that does not exist goes in circles until it times out. With it, the answer is "not found" in less than a second.
 
-The final timeout is fairly slow. Enabling the `recursionCheck` will make it significantly faster because Telepresence will give up after a short timeout in step 5. The draw-back is that if multiple requests to resolve the same name arrive within a very short period of time, then there's a risk that Telepresence will not be able to distinguish the recursive calls from normal calls and respond with false timeouts.
+The setting has one limit: a short name that only the search domain of the cluster's nodes can answer does not resolve.
+
+The default is `false`. The Helm chart sets it to `true` for all clients when the [route controller](route-controller.md#enabling-the-route-controller) is enabled and `client.dns.recursionCheck` is not set in the chart's values. A client cannot turn off a value that the chart turned on. Set `client.dns.recursionCheck=false` in the chart instead.
 
 ### Helm
 The `client.helm` object contains options for the `telepresence helm` commands

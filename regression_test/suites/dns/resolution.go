@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/managers"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/rt"
 	"github.com/telepresenceio/telepresence/v2/regression_test/framework/workloads"
@@ -122,6 +124,36 @@ func (s *Resolution) Test_HeadlessPodSubdomain() {
 
 	url := fmt.Sprintf("http://%s-0.%s.%s:%d", wl.Name, wl.SvcName, wl.Namespace, wl.Port)
 	rt.RoutedToCluster(s.T(), url)
+}
+
+// Test_ServiceSRVRecord proves that a record type other than A and AAAA
+// resolves: the SRV record of a named service port gives the port and a
+// target in the cluster domain, and an unknown port name is not found.
+func (s *Resolution) Test_ServiceSRVRecord() {
+	t := s.T()
+	ctx := s.Ctx()
+	wl := s.Workload(workloads.Echo("dns-srv-echo"))
+	s.Connect()
+
+	host := wl.SvcName + "." + wl.Namespace
+	var records []*net.SRV
+	s.Require().EventuallyWithT(func(c *assert.CollectT) {
+		lctx, cancel := context.WithTimeout(ctx, lookupProbeTimeout)
+		defer cancel()
+		var err error
+		_, records, err = net.DefaultResolver.LookupSRV(lctx, "http", "tcp", host)
+		assert.NoError(c, err)
+	}, lookupPollTimeout, lookupPollInterval, "the SRV record of %s did not resolve", host)
+
+	s.Require().Len(records, 1)
+	s.Equal(uint16(wl.Port), records[0].Port)
+	s.Equal(host+".svc.cluster.local.", records[0].Target)
+
+	unknown := freshLabel()
+	requireNotFound(ctx, t, func(lctx context.Context) error {
+		_, _, err := net.DefaultResolver.LookupSRV(lctx, unknown, "tcp", host)
+		return err
+	}, "_"+unknown+"._tcp."+host)
 }
 
 // Test_LateService proves a name that was looked up before its Service existed

@@ -1,6 +1,4 @@
-{{- $localCluster := or (eq .Values.image.registry "local") (hasPrefix "localhost:" .Values.image.registry) }}
-{{- $rcEnabled := ternary $localCluster .Values.routeController.enabled (kindIs "invalid" .Values.routeController.enabled) }}
-{{- if and .Values.routeController $rcEnabled }}
+{{- if include "telepresence.routeControllerEnabled" $ }}
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
