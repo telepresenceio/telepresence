@@ -63,11 +63,14 @@ Two things are missing:
 ### Part 1: a recognized return ends the lookups that still wait
 
 When the root daemon recognizes a returning query for a marked name, it answers
-that query "not found", as it does today. In addition it starts a grace period
-of 250 milliseconds for that name. Every lookup of the name that still waits
-for the cluster when the grace period ends is ended with "not found".
+that query "not found", as it does today. In addition, a lookup of that name
+that still waits for the cluster is ended with "not found" as soon as it is
+250 milliseconds old. I call those 250 milliseconds the grace period. It is
+counted from the moment the lookup was sent.
 
 - A lookup that the cluster answers within the grace period keeps its answer.
+- A lookup that is older than the grace period when the return is recognized
+  ends at once.
 - An ended lookup is an ordinary "not found". It is cached for 5 seconds like
   any other, and it is not counted or logged as a timeout.
 - The A and the AAAA query of one name share one cluster lookup. Both end
@@ -88,28 +91,26 @@ such a name itself, and forwards a TXT or an AAAA query for the same name.
 With `.internal` as an include suffix, a return for that name is recognized
 while the cluster is about to deliver a good answer.
 
-The answer that the cluster gives by itself is already on its way when the
-return is recognized. It needs one reply from the traffic-manager, which took
-30 milliseconds or less in every measurement. The grace period gives it eight
-times that.
+An answer that the cluster gives by itself needs one reply from the
+traffic-manager, which took 30 milliseconds or less in every measurement. The
+grace period gives it eight times that.
 
-A lookup that is stuck behind a held-back query is the only kind that is still
-waiting after the grace period.
+### Part 2: a held-back probe of another record type
 
-### Part 2: a probe of another record type
+Part 1 needs one return to arrive. Often one does by itself: a program that
+asks for one address type, or for one after the other, leaves the other type
+free to come back. Part 2 covers the rest.
 
-Part 1 needs one return to arrive. Part 2 makes sure that one does.
+When the lookup of a marked name has waited 300 milliseconds without an answer,
+the root daemon sends a second request for the same marked spelling with
+another record type. I call it the probe.
 
-When the root daemon sends the lookup of a marked name to the cluster, it also
-sends a second request for the same marked spelling with another record type.
-I call it the probe.
-
+- A lookup that ends within 300 milliseconds sends no probe. That is every
+  name that resolves, and every lookup that part 1 has ended.
 - The probe asks for the TXT record. When the lookup itself asks for the TXT
   record, the probe asks for the A record.
 - The probe goes to the traffic-manager with the existing `LookupDNS` call,
   which takes a record type. No request field is added.
-- The probe and the lookup are sent at the same time. A name that resolves is
-  not delayed.
 - The answer to the probe is not used. The probe is stopped when the lookup
   ends.
 - A name has one probe at a time, also when its A and its AAAA lookup run
@@ -117,18 +118,24 @@ I call it the probe.
 
 No program is waiting for the TXT record of the name, so the resolver has
 nothing to join the returning TXT query with. It reaches the root daemon, which
-recognizes the marked spelling, and part 1 does the rest.
+recognizes the marked spelling. The lookup is older than the grace period by
+then, so part 1 ends it at once.
 
 The steps with both parts, for the same program as above:
 
-1. As before: the root daemon gets the A and the AAAA query.
-2. The root daemon sends the lookup and the TXT probe for `nX.Tptest.` to the
-   cluster.
-3. The cluster's DNS server forwards the A, the AAAA and the TXT query to the
-   workstation.
-4. The resolver holds the A and the AAAA query back. It delivers the TXT query.
-5. The root daemon recognizes it, answers "not found", and 250 milliseconds
-   later ends the waiting lookup. The program gets "not found".
+1. As before: the root daemon gets the A and the AAAA query and sends the
+   lookup for `nX.Tptest.` to the cluster.
+2. The cluster's DNS server forwards the A and the AAAA query to the
+   workstation. The resolver holds both back.
+3. After 300 milliseconds the root daemon sends the TXT probe.
+4. The cluster's DNS server forwards the TXT query. The resolver delivers it.
+5. The root daemon recognizes it, answers "not found" and ends the waiting
+   lookup. The program gets "not found" after about 0.35 seconds.
+
+| What the program has waiting | What ends the lookup | Not found after |
+|---|---|---|
+| One address type | the other type returns, part 1 | 0.25 s |
+| A and AAAA | the probe returns, part 1 | about 0.35 s |
 
 ### What stays as it is
 
@@ -153,7 +160,7 @@ is cached for 5 seconds.
 ## What changes for a user
 
 - On a local cluster, a name that does not exist under an include suffix is
-  "not found" after about 0.3 seconds, where it took 4 to 5 seconds.
+  "not found" after 0.25 to 0.35 seconds, where it took 4 to 5 seconds.
 - A name under an include suffix that the cluster resolves is as fast as
   today.
 - The second limit in the reference text of `dns.recursionCheck`, the wait of
@@ -161,14 +168,14 @@ is cached for 5 seconds.
 
 ## Cost
 
-With `dns.recursionCheck` on, every lookup of a name under an include suffix
-that is not in the root daemon's cache costs one more call to the
-traffic-manager and one more query to the cluster's DNS server. The setting is
-on for local clusters only, unless a user turns it on.
+A lookup that is answered within 300 milliseconds costs nothing extra. That is
+the normal case.
 
-On a cluster whose DNS server does not forward to the workstation, the TXT
-query goes to that server's upstream and is answered there. Nothing uses the
-answer.
+A lookup of a name under an include suffix that takes longer costs one more
+call to the traffic-manager and one more query to the cluster's DNS server.
+That happens for a name that loops, and for a cluster that is slow to answer.
+In the second case the TXT query is answered by whoever answers the lookup,
+and nothing uses the answer.
 
 ## What I verified, and what I did not
 
@@ -189,29 +196,31 @@ Not verified:
 - k3d, minikube and Docker Desktop's own Kubernetes as the local cluster. CI
   runs minikube and will cover it once the tests below are in.
 - The `hosts` plugin case from "Why a grace period". I read its behavior from
-  memory of its documentation. The host alias test below covers the same rule
-  with a pod's `hostAliases`.
+  memory of its documentation. A unit test covers the rule. A cluster test
+  would need a changed CoreDNS configuration.
 
 ## Tests
 
 Regression tests in `regression_test/suites/dns/cluster_lookup.go`:
 
-1. `Test_UnknownNameWithIncludeSuffix` and
+- `Test_UnknownNameWithIncludeSuffix` and
    `Test_UnknownNameWithIncludeSuffixViaTrafficAgent` go back to the 2 second
    limit of the other unknown-name tests. On the CI runner the Go resolver asks
    the resolver stub for both types at once, which is the case where no return
    arrives today. There the tests fail without this change (5 s) and pass with
    it. The same run is possible locally with `GODEBUG=netdns=go`.
-2. New: a name from a pod's `hostAliases` that lies under the include suffix
-   resolves through a traffic-agent. The probe for that name comes back and is
-   recognized, and the lookup must keep the answer that the traffic-agent gave.
 
 Unit tests, in the root daemon's DNS package, because a cluster cannot be made
 to hit the timing on purpose:
 
-1. A lookup that still waits when the grace period ends is ended with
-   "not found" and is cached as an ordinary "not found".
-2. A lookup that is answered inside the grace period keeps its answer.
+1. A return is recognized early: the lookup ends with "not found" when the
+   grace period is over, is cached as an ordinary "not found", and no probe is
+   sent.
+2. A lookup that is answered inside the grace period keeps its answer although
+   a return was recognized.
+3. No return arrives: the probe is sent after 300 milliseconds, and the lookup
+   ends at once when the probe's return is recognized.
+4. A lookup that is answered within 300 milliseconds sends no probe.
 
 ## Alternatives that I do not recommend
 
@@ -220,6 +229,7 @@ to hit the timing on purpose:
 | End the waiting lookups at once, without a grace period | A name that the cluster's DNS server answers for one record type only would sometimes be "not found", depending on which reply is first. |
 | Let the traffic-manager stop when either address query says "not found" | It changes every lookup, not only the looping ones, and it has the same race for a name with one record type. It also needs the new traffic-manager. |
 | HINFO as the probe type | No program ever waits for it, but I have no evidence that Docker Desktop's DNS passes it on. TXT is verified on both systems. |
+| Send the probe together with the lookup | Every lookup of a name under an include suffix would pay for it, also the ones that resolve. It would save 0.1 seconds in the case where both address types wait. |
 | One probe for each include suffix at connect | It is a sample taken once. This plan decides for each name when it is looked up. |
 
 ## Decisions
@@ -227,22 +237,21 @@ to hit the timing on purpose:
 | Nr | Question | My recommendation |
 |---|---|---|
 | D1 | Which record type does the probe use? | TXT, and A when the lookup itself is TXT |
-| D2 | Grace period after a recognized return | 250 ms. The alternative is to end at once and accept the limit in the first row above. |
-| D3 | Is the probe sent with the lookup or before it? | With it, so that a name that resolves is not delayed |
+| D2 | Grace period, counted from the start of the lookup | 250 ms. The alternative is to end at once and accept the limit in the first row above. |
+| D3 | When is the probe sent? | Decided by Thomas: held back 300 ms, and not sent when the lookup has ended by then |
 | D4 | Does this go into #4452 or into a pull request of its own? | Into #4452. It removes the wait that #4452 documents as a limit. |
 
 ## Work items
 
 1. In-flight set: a registered lookup gets a signal when a return for its
    spelling is recognized. `ServeDNS` sends it.
-2. Cluster lookup in the root daemon: after the signal and the grace period,
-   end the lookup with "not found" and no error.
-3. The probe: send it with the lookup of a marked name, one at a time for each
-   name, stop it when the lookup ends. It does not count in the lookup
+2. Cluster lookup in the root daemon: after the signal, and not before the
+   lookup is 250 ms old, end the lookup with "not found" and no error.
+3. The probe: send it when the lookup of a marked name is 300 ms old, one at a
+   time for each name, stop it when the lookup ends. It does not count in the lookup
    statistics, and a stopped probe logs nothing above debug level.
-4. Unit tests 1 and 2.
-5. Regression tests: the 2 second limit for the two include suffix tests, and
-   the host alias test.
+4. Unit tests 1 to 4.
+5. Regression tests: the 2 second limit for the two include suffix tests.
 6. Reference text of `dns.recursionCheck`: remove the second limit. Pull
    request text: describe the probe.
 7. Run the `TestDns` area on kind-dev on both resolver paths, and the loop
