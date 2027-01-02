@@ -408,8 +408,8 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 	if err != nil {
 		switch {
 		case errors.Is(err, context.DeadlineExceeded), status.Code(err) == codes.DeadlineExceeded:
-			rCode = dns.RcodeNameError
-			err = nil
+			// A lookup shared with another query can time out before c expires.
+			return nil, dns.RcodeNameError, context.DeadlineExceeded
 		case errors.Is(err, context.Canceled), status.Code(err) == codes.Canceled:
 			rCode = dns.RcodeNameError
 		default:
