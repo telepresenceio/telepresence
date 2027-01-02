@@ -96,6 +96,12 @@ type Server struct {
 	// Function that sends a lookup request to the traffic-manager
 	clusterLookup Resolver
 
+	// mark recognizes a lookup by this server that comes back to it.
+	mark caseMark
+
+	// marked holds the marked names that are being looked up in the cluster.
+	marked nameSet
+
 	// mappingsMap is contains the same mappings as DNS.Mappings but as a map (for performance).
 	mappingsMap map[string]string
 
@@ -164,6 +170,7 @@ func NewServer(config *client.DNS, namespace string, clusterLookup Resolver) *Se
 		clusterDomain:   defaultClusterDomain,
 		namespaceDomain: namespace + ".",
 		clusterLookup:   clusterLookup,
+		mark:            newCaseMark(),
 		ready:           make(chan struct{}),
 	}
 }
@@ -387,16 +394,31 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 	c, cancel := context.WithTimeout(c, s.LookupTimeout)
 	defer cancel()
 
-	result, rCode, err = s.clusterLookup(c, q, kind == clusterName && s.RecursionCheck)
+	// The cluster may forward an outside name back to this server.
+	sent := q
+	if s.RecursionCheck && kind == outsideName && !strings.HasSuffix(query, ".arpa.") {
+		if marked, ok := s.mark.apply(query); ok {
+			sent = &dns.Question{Name: marked, Qtype: q.Qtype, Qclass: q.Qclass}
+			s.marked.add(marked)
+			defer s.marked.remove(marked)
+		}
+	}
+
+	result, rCode, err = s.clusterLookup(c, sent, kind == clusterName && s.RecursionCheck)
 	if err != nil {
 		switch {
-		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled), status.Code(err) == codes.DeadlineExceeded, status.Code(err) == codes.Canceled:
+		case errors.Is(err, context.DeadlineExceeded), status.Code(err) == codes.DeadlineExceeded:
 			rCode = dns.RcodeNameError
 			err = nil
+		case errors.Is(err, context.Canceled), status.Code(err) == codes.Canceled:
+			rCode = dns.RcodeNameError
 		default:
 			clog.Errorf(s.ctx, "Error resolving %q in cluster: %T %v", query, err, err)
 		}
 		return nil, rCode, client.CheckTimeout(c, err)
+	}
+	if sent != q {
+		result = renamed(result, query)
 	}
 
 	// Keep the TTLs of requests resolved in the cluster low. We
@@ -408,6 +430,20 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 		}
 	}
 	return result, rCode, nil
+}
+
+// renamed returns copies of rrs where an owner name that only differs from name in letter case is
+// replaced by name. The records of a lookup are shared between its callers.
+func renamed(rrs dnsproxy.RRs, name string) dnsproxy.RRs {
+	cp := make(dnsproxy.RRs, len(rrs))
+	for i, rr := range rrs {
+		rr = dns.Copy(rr)
+		if h := rr.Header(); strings.EqualFold(h.Name, name) {
+			h.Name = name
+		}
+		cp[i] = rr
+	}
+	return cp
 }
 
 func (s *Server) GetConfig() *client.DNS {
@@ -693,6 +729,7 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 	}()
 
 	answer, rCode, err = s.resolveInCluster(s.ctx, q)
+	timedOut := errors.Is(err, context.DeadlineExceeded)
 	if err != nil {
 		clog.Debugf(s.ctx, "cache lookup failed for %s %s: %v", dns.TypeToString[q.Qtype], q.Name, err)
 		if errors.Is(err, context.DeadlineExceeded) || status.Code(err) == codes.Canceled {
@@ -701,7 +738,10 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 	}
 
 	defer func() {
-		if err != nil || rCode != dns.RcodeSuccess && rCode != dns.RcodeNameError {
+		switch {
+		case timedOut && rCode == dns.RcodeNameError:
+			s.cacheTimeout(key, dv)
+		case err != nil || rCode != dns.RcodeSuccess && rCode != dns.RcodeNameError:
 			// We don't cache other types of errors because they might be caused by recoverable network glitches.
 			s.cache.Delete(key)
 		}
@@ -749,6 +789,20 @@ func (s *Server) resolveThruCache(q *dns.Question) (answer dnsproxy.RRs, rCode i
 		}
 	}
 	return answer, rCode, err
+}
+
+// cacheTimeout replaces the entry of a timed out lookup with a "no such name" answer that lives
+// from now, so that repeats of the name don't start new lookups. A cluster that forwards the name
+// back to this server without its letter case would otherwise loop.
+func (s *Server) cacheTimeout(key cacheKey, dv *cacheEntry) {
+	ce := &cacheEntry{wait: make(chan struct{}), created: time.Now(), rCode: dns.RcodeNameError}
+	close(ce.wait)
+	s.cache.Compute(key, func(old *cacheEntry, loaded bool) (*cacheEntry, xsync.ComputeOp) {
+		if loaded && old == dv {
+			return ce, xsync.UpdateOp
+		}
+		return old, xsync.CancelOp
+	})
 }
 
 // dfs is a func that implements the fmt.Stringer interface. Used in log statements to ensure
@@ -839,6 +893,13 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 		msg.Authoritative = true
 		txt = func() string { return answer.String() }
 		clog.Debug(c, "sanity-check OK")
+		return
+	}
+
+	// A marked name that is being looked up is that lookup, forwarded back by the cluster. "Not found" ends it.
+	if s.RecursionCheck && s.marked.has(q.Name) {
+		msg.SetRcode(r, dns.RcodeNameError)
+		txt = func() string { return "own lookup returned" }
 		return
 	}
 

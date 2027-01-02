@@ -61,17 +61,17 @@ func (s *ClusterLookup) Test_UnknownNameViaTrafficAgent() {
 // server may forward such a name back to the workstation.
 func (s *ClusterLookup) Test_UnknownNameWithIncludeSuffix() {
 	s.namespaces()
-	t := s.T()
-	path, err := rt.WithKubeConfigExtension(rt.Env{Ctx: s.Ctx(), T: t, R: s.R()}, map[string]any{
-		"dns": map[string]any{"includeSuffixes": []string{includedSuffix}},
-	})
-	s.Require().NoError(err)
-	s.connect(s.managerNS, rt.ConnWithKubeconfig(path))
+	s.connect(s.managerNS, s.withIncludedSuffix())
 	s.awaitResolver(viaManager, s.managerNS)
+	s.requireUnknownIncludedName(viaManager)
+}
 
-	name := freshLabel() + includedSuffix
-	requireNotFound(s.Ctx(), t, lookupHost(name), name)
-	s.True(daemonAsked(s.R(), viaManager, name), "the root daemon did not ask the %s for %s", viaManager, name)
+// Test_UnknownNameWithIncludeSuffixViaTrafficAgent is
+// Test_UnknownNameWithIncludeSuffix with a traffic-agent as the resolver.
+func (s *ClusterLookup) Test_UnknownNameWithIncludeSuffixViaTrafficAgent() {
+	s.namespaces()
+	s.attachAgent(s.withIncludedSuffix())
+	s.requireUnknownIncludedName(viaAgent)
 }
 
 // Test_HostAliasViaTrafficAgent proves that a traffic-agent resolves a name
@@ -124,14 +124,31 @@ func (s *ClusterLookup) hostAlias() string {
 	return "rtest-host-alias." + s.agentNS
 }
 
+// withIncludedSuffix connects with includedSuffix as a DNS include suffix.
+func (s *ClusterLookup) withIncludedSuffix() rt.ConnOpt {
+	path, err := rt.WithKubeConfigExtension(rt.Env{Ctx: s.Ctx(), T: s.T(), R: s.R()}, map[string]any{
+		"dns": map[string]any{"includeSuffixes": []string{includedSuffix}},
+	})
+	s.Require().NoError(err)
+	return rt.ConnWithKubeconfig(path)
+}
+
+// requireUnknownIncludedName requires a prompt "not found" for a name under
+// includedSuffix that does not exist.
+func (s *ClusterLookup) requireUnknownIncludedName(via string) {
+	name := freshLabel() + includedSuffix
+	requireNotFound(s.Ctx(), s.T(), lookupHost(name), name)
+	s.True(daemonAsked(s.R(), via, name), "the root daemon did not ask the %s for %s", via, name)
+}
+
 // attachAgent connects to the agent namespace and ingests its only workload,
 // which gives the connection exactly one traffic-agent.
-func (s *ClusterLookup) attachAgent() {
+func (s *ClusterLookup) attachAgent(opts ...rt.ConnOpt) {
 	t := s.T()
 	tpl := workloads.Echo("dns-agent-echo")
 	tpl.HostAliases = []workloads.HostAlias{{IP: hostAliasIP, Hostnames: []string{s.hostAlias()}}}
 	wl := rt.Get(t, rt.WorkloadFixture(s.agentNS, tpl))
-	conn := s.connect(s.agentNS)
+	conn := s.connect(s.agentNS, opts...)
 	a := conn.Ingest(t, wl, cli.MountFalse())
 	t.Cleanup(func() { a.Detach(t) })
 	s.awaitResolver(viaAgent, s.agentNS)

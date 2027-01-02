@@ -66,12 +66,12 @@ func freshLabel() string {
 }
 
 // daemonAsked reports whether the root daemon's log, rotated files included,
-// shows that it sent the lookup of name to via.
+// shows that it sent the lookup of name to via, in any letter case.
 func daemonAsked(r *rt.Runtime, via, name string) bool {
-	needle := []byte(fmt.Sprintf("Using %s for lookup %q", via, name+"."))
+	needle := bytes.ToLower([]byte(fmt.Sprintf("Using %s for lookup %q", via, name+".")))
 	paths, _ := filepath.Glob(filepath.Join(r.LogDir(), "daemon*.log"))
 	for _, p := range paths {
-		if data, err := os.ReadFile(p); err == nil && bytes.Contains(data, needle) {
+		if data, err := os.ReadFile(p); err == nil && bytes.Contains(bytes.ToLower(data), needle) {
 			return true
 		}
 	}
