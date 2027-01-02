@@ -44,31 +44,76 @@ func (m *caseMark) apply(name string) (string, bool) {
 	return string(marked), true
 }
 
-// nameSet is a counted set of exactly spelled names. Its zero value is empty.
+// nameSet is a counted set of exactly spelled names that are in flight. Its zero value is empty.
 type nameSet struct {
 	sync.Mutex
-	names map[string]int
+	names map[string]*flight
 }
 
-func (ns *nameSet) add(name string) {
+type flight struct {
+	count    int
+	returned chan struct{} // closed when the name comes back
+	probed   bool
+}
+
+// add registers name and returns the channel that all its registrations share.
+func (ns *nameSet) add(name string) <-chan struct{} {
 	ns.Lock()
 	defer ns.Unlock()
-	if ns.names == nil {
-		ns.names = make(map[string]int)
+	f := ns.names[name]
+	if f == nil {
+		if ns.names == nil {
+			ns.names = make(map[string]*flight)
+		}
+		f = &flight{returned: make(chan struct{})}
+		ns.names[name] = f
 	}
-	ns.names[name]++
+	f.count++
+	return f.returned
 }
 
 func (ns *nameSet) remove(name string) {
 	ns.Lock()
 	defer ns.Unlock()
-	if ns.names[name]--; ns.names[name] <= 0 {
-		delete(ns.names, name)
+	if f := ns.names[name]; f != nil {
+		if f.count--; f.count <= 0 {
+			delete(ns.names, name)
+		}
 	}
 }
 
-func (ns *nameSet) has(name string) bool {
+// returned reports whether name is in flight, and if so, closes its channel.
+func (ns *nameSet) returned(name string) bool {
 	ns.Lock()
 	defer ns.Unlock()
-	return ns.names[name] > 0
+	f := ns.names[name]
+	if f == nil {
+		return false
+	}
+	if !isClosed(f.returned) {
+		close(f.returned)
+	}
+	return true
+}
+
+// claimProbe returns true for the first caller while name is in flight.
+func (ns *nameSet) claimProbe(name string) bool {
+	ns.Lock()
+	defer ns.Unlock()
+	f := ns.names[name]
+	if f == nil || f.probed {
+		return false
+	}
+	f.probed = true
+	return true
+}
+
+// isClosed reports whether ch is closed. A nil channel is not.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }

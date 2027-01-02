@@ -614,9 +614,13 @@ func (s *session) simpleLookup(ctx context.Context, question *dns2.Question, clu
 		return s.complexClusterLookup(ctx, question, clusterOnly)
 	}
 	if err != nil {
-		s.dnsFailures++
 		rCode := rcodeFromError(err)
-		clog.Errorf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		if isCanceled(err) {
+			clog.Debugf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		} else {
+			s.dnsFailures++
+			clog.Errorf(ctx, "Lookup %q %s: %v", question.Name, dns2.RcodeToString[rCode], err)
+		}
 		return nil, rCode, err
 	}
 	if len(resp.Ips) == 0 {
@@ -638,6 +642,10 @@ func (s *session) simpleLookup(ctx context.Context, question *dns2.Question, clu
 	rrs := ensureBothFamilies(question.Name, ips4, ips6)
 	rCode := dns2.RcodeSuccess
 	return rrs, rCode, err
+}
+
+func isCanceled(err error) bool {
+	return errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled
 }
 
 // rrHeader creates a common DNS RR header for INET class.
@@ -694,9 +702,13 @@ func (s *session) complexClusterLookup(ctx context.Context, q *dns2.Question, cl
 		ClusterOnly: clusterOnly,
 	})
 	if err != nil {
-		s.dnsFailures++
 		rCode := rcodeFromError(err)
-		clog.Errorf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		if isCanceled(err) {
+			clog.Debugf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		} else {
+			s.dnsFailures++
+			clog.Errorf(ctx, "Lookup %s %q %s: %T %v", dns2.TypeToString[q.Qtype], q.Name, dns2.RcodeToString[rCode], err, err)
+		}
 		return nil, rCode, err
 	}
 	answer, rCode, err := dnsproxy.FromRPC(dnsResponse)

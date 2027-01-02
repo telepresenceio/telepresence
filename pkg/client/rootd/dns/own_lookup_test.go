@@ -40,5 +40,5 @@ func TestServeDNS_ownLookup(t *testing.T) {
 	// With no lookup in flight, the marked spelling is an ordinary query.
 	assert.Equal(t, dns.RcodeSuccess, ask(marked))
 	assert.Equal(t, []string{marked}, sent)
-	assert.False(t, s.marked.has(marked))
+	assert.False(t, s.marked.returned(marked))
 }

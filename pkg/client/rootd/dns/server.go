@@ -127,6 +127,12 @@ const cacheTTL = 60 * time.Second
 // negativeCacheTTL is the time to live for a "no such name" answer in the local DNS cache.
 const negativeCacheTTL = 5 * time.Second
 
+// returnGracePeriod is the age at which a lookup whose name has come back is ended with "not found".
+const returnGracePeriod = 250 * time.Millisecond
+
+// probeDelay is how long a marked lookup waits before it sends a probe.
+const probeDelay = 300 * time.Millisecond
+
 func (dv *cacheEntry) expired() bool {
 	ttl := cacheTTL
 	select {
@@ -396,21 +402,30 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 
 	// The cluster may forward an outside name back to this server.
 	sent := q
+	var returned <-chan struct{}
 	if s.RecursionCheck && kind == outsideName && !strings.HasSuffix(query, ".arpa.") {
 		if marked, ok := s.mark.apply(query); ok {
 			sent = &dns.Question{Name: marked, Qtype: q.Qtype, Qclass: q.Qclass}
-			s.marked.add(marked)
+			start := time.Now()
+			returned = s.marked.add(marked)
 			defer s.marked.remove(marked)
+			var endLookup context.CancelFunc
+			c, endLookup = context.WithCancel(c)
+			defer endLookup()
+			go s.watchReturn(c, endLookup, sent, returned, start)
 		}
 	}
 
 	result, rCode, err = s.clusterLookup(c, sent, kind == clusterName && s.RecursionCheck)
 	if err != nil {
+		canceled := errors.Is(err, context.Canceled) || status.Code(err) == codes.Canceled
 		switch {
+		case canceled && isClosed(returned):
+			return nil, dns.RcodeNameError, nil
 		case errors.Is(err, context.DeadlineExceeded), status.Code(err) == codes.DeadlineExceeded:
 			// A lookup shared with another query can time out before c expires.
 			return nil, dns.RcodeNameError, context.DeadlineExceeded
-		case errors.Is(err, context.Canceled), status.Code(err) == codes.Canceled:
+		case canceled:
 			rCode = dns.RcodeNameError
 		default:
 			clog.Errorf(s.ctx, "Error resolving %q in cluster: %T %v", query, err, err)
@@ -430,6 +445,38 @@ func (s *Server) resolveInCluster(c context.Context, q *dns.Question) (result dn
 		}
 	}
 	return result, rCode, nil
+}
+
+// watchReturn ends the marked lookup of q when its name has come back, and probes for that
+// return when the lookup is slow. It returns when ctx is done.
+func (s *Server) watchReturn(ctx context.Context, endLookup context.CancelFunc, q *dns.Question, returned <-chan struct{}, start time.Time) {
+	probe := time.NewTimer(probeDelay)
+	defer probe.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-probe.C:
+			if ctx.Err() == nil && s.marked.claimProbe(q.Name) {
+				// A record type that no program is likely to be waiting for. Only the return of the
+				// probe matters, not its result.
+				qType := dns.TypeSRV
+				if q.Qtype == dns.TypeSRV {
+					qType = dns.TypeTXT
+				}
+				go func() {
+					_, _, _ = s.clusterLookup(ctx, &dns.Question{Name: q.Name, Qtype: qType, Qclass: q.Qclass}, false)
+				}()
+			}
+		case <-returned:
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Until(start.Add(returnGracePeriod))):
+				endLookup()
+			}
+			return
+		}
+	}
 }
 
 // renamed returns copies of rrs where an owner name that only differs from name in letter case is
@@ -897,7 +944,7 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	}
 
 	// A marked name that is being looked up is that lookup, forwarded back by the cluster. "Not found" ends it.
-	if s.RecursionCheck && s.marked.has(q.Name) {
+	if s.RecursionCheck && s.marked.returned(q.Name) {
 		msg.SetRcode(r, dns.RcodeNameError)
 		txt = func() string { return "own lookup returned" }
 		return
